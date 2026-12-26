@@ -6,6 +6,7 @@ import 'package:lifesync_app/core/providers/core_providers.dart';
 import 'package:lifesync_app/data/providers/google_auth_provider.dart';
 import 'package:lifesync_app/domain/entities/reminder.dart';
 import 'package:lifesync_app/domain/entities/income_target.dart';
+import 'package:lifesync_app/domain/entities/daily_income_record.dart';
 import 'package:lifesync_app/domain/entities/financial_note.dart';
 import 'package:lifesync_app/domain/entities/financial_item.dart';
 import 'package:lifesync_app/domain/entities/bill.dart';
@@ -28,9 +29,11 @@ class SyncEngine {
 
   SyncEngine(this.db, this.authService);
 
-  Future<void> performSync() async {
+  Future<void> performSync({bool forceSync = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('has_deleted_all') == true) {
+    if (forceSync) {
+      await prefs.setBool('has_deleted_all', false);
+    } else if (prefs.getBool('has_deleted_all') == true) {
       debugPrint(
           '[SyncEngine] Skipped sync because user performed delete-all.');
       return;
@@ -54,6 +57,7 @@ class SyncEngine {
     await _syncFinancialItems(sheetsApi, spreadsheetId);
     await _syncBills(sheetsApi, spreadsheetId);
     await _syncTargets(sheetsApi, spreadsheetId, existingTitles);
+    await _syncDailyIncomeRecords(sheetsApi, spreadsheetId);
     await _syncShoppingItems(sheetsApi, spreadsheetId);
 
     // Sync BeeNest modules if in beebee flavor
@@ -62,6 +66,205 @@ class SyncEngine {
       await _syncQadhaRecords(sheetsApi, spreadsheetId);
       await _syncMenstruationRecords(sheetsApi, spreadsheetId);
     }
+  }
+
+  /// Menarik (Restore) seluruh data dari Google Sheets ke database lokal Isar
+  Future<int> performRestore() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('has_deleted_all', false);
+
+    final client = await authService.getAuthenticatedClient();
+    if (client == null) throw Exception('User not authenticated');
+
+    final spreadsheetId = await authService.getSpreadsheetId();
+    if (spreadsheetId == null) throw Exception('Spreadsheet not configured');
+
+    final sheetsApi = sheets.SheetsApi(client);
+    final existingTitles =
+        await _ensureRequiredSheetsExist(sheetsApi, spreadsheetId);
+    final targetSheet = existingTitles.contains('IncomeTargets')
+        ? 'IncomeTargets'
+        : 'Targets';
+
+    Future<List<List<Object?>>> readRows(String range) async {
+      try {
+        final res = await sheetsApi.spreadsheets.values.get(spreadsheetId, range);
+        return res.values ?? const [];
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final reminderRows = await readRows('Reminders!A2:Z');
+    final noteRows = await readRows('FinancialNotes!A2:Z');
+    final itemRows = await readRows('FinancialItems!A2:Z');
+    final billRows = await readRows('Bills!A2:Z');
+    final targetRows = await readRows('$targetSheet!A2:Z');
+    final incomeRecRows = await readRows('DailyIncomeRecords!A2:Z');
+    final shoppingRows = await readRows('ShoppingItems!A2:Z');
+
+    String col(List<Object?> r, int idx, [String def = '']) =>
+        idx < r.length && r[idx] != null ? r[idx].toString() : def;
+    double parseDbl(String v) => double.tryParse(v.replaceAll(',', '')) ?? 0.0;
+    int? parseInt(String v) => int.tryParse(v) ?? double.tryParse(v)?.toInt();
+    bool parseBool(String v) => v.toLowerCase() == 'true';
+
+    int restored = 0;
+    await db.writeTxn(() async {
+      // 1. FinancialNotes
+      for (final row in noteRows) {
+        if (row.isEmpty) continue;
+        final id = parseInt(col(row, 0));
+        final n = FinancialNote()
+          ..id = id ?? Isar.autoIncrement
+          ..title = col(row, 1)
+          ..date = DateTime.tryParse(col(row, 2)) ?? DateTime.now()
+          ..notes = col(row, 3).isEmpty ? null : col(row, 3)
+          ..updatedAt = DateTime.tryParse(col(row, 4)) ?? DateTime.now();
+        await db.financialNotes.put(n);
+        restored++;
+      }
+
+      // 2. FinancialItems
+      for (final row in itemRows) {
+        if (row.isEmpty) continue;
+        final id = parseInt(col(row, 0));
+        final item = FinancialItem()
+          ..id = id ?? Isar.autoIncrement
+          ..noteId = parseInt(col(row, 1)) ?? 0
+          ..description = col(row, 2)
+          ..amount = parseDbl(col(row, 3))
+          ..type = col(row, 4, 'expense')
+          ..createdAt = DateTime.tryParse(col(row, 5)) ?? DateTime.now()
+          ..updatedAt = DateTime.tryParse(col(row, 6)) ?? DateTime.now();
+        await db.financialItems.put(item);
+        restored++;
+      }
+
+      // 3. Bills
+      for (final row in billRows) {
+        if (row.isEmpty) continue;
+        final id = parseInt(col(row, 0));
+        final b = Bill()
+          ..id = id ?? Isar.autoIncrement
+          ..name = col(row, 1)
+          ..amount = parseDbl(col(row, 2))
+          ..isPaid = parseBool(col(row, 3))
+          ..dueDate = DateTime.tryParse(col(row, 4)) ?? DateTime.now()
+          ..realizationAmount = parseDbl(col(row, 5))
+          ..billType = col(row, 6, 'monthly')
+          ..paidBy = col(row, 7).isEmpty ? null : col(row, 7)
+          ..receivedBy = col(row, 8).isEmpty ? null : col(row, 8)
+          ..month = col(row, 9)
+          ..updatedAt = DateTime.tryParse(col(row, 10)) ?? DateTime.now()
+          ..deleted = parseBool(col(row, 11));
+        await db.bills.put(b);
+        restored++;
+      }
+
+      // 4. Targets
+      final existingTargets = await db.incomeTargets.where().findAll();
+      final targetBySync = {for (final t in existingTargets) t.syncId: t};
+      for (final row in targetRows) {
+        if (row.isEmpty) continue;
+        final syncId = col(row, 0);
+        final t = targetBySync[syncId] ?? IncomeTarget();
+        t
+          ..syncId = syncId
+          ..name = col(row, 1)
+          ..targetAmount = parseDbl(col(row, 2))
+          ..mode = col(row, 3, 'flexible')
+          ..fixedDailyAmount = parseDbl(col(row, 4))
+          ..startDate = DateTime.tryParse(col(row, 5)) ?? DateTime.now()
+          ..endDate = DateTime.tryParse(col(row, 6)) ?? DateTime.now()
+          ..category = TargetCategory.values.firstWhere(
+            (e) => e.name == col(row, 7),
+            orElse: () => TargetCategory.savings,
+          )
+          ..status = TargetStatus.values.firstWhere(
+            (e) => e.name == col(row, 8),
+            orElse: () => TargetStatus.active,
+          )
+          ..updatedAt = DateTime.tryParse(col(row, 9)) ?? DateTime.now()
+          ..deleted = parseBool(col(row, 10));
+        await db.incomeTargets.put(t);
+        restored++;
+      }
+
+      // 5. DailyIncomeRecords
+      for (final row in incomeRecRows) {
+        if (row.isEmpty) continue;
+        final id = parseInt(col(row, 0));
+        final rec = DailyIncomeRecord()
+          ..id = id ?? Isar.autoIncrement
+          ..targetId = parseInt(col(row, 1)) ?? 0
+          ..date = DateTime.tryParse(col(row, 2)) ?? DateTime.now()
+          ..incomeAmount = parseDbl(col(row, 3))
+          ..notes = col(row, 4)
+          ..updatedAt = DateTime.tryParse(col(row, 5)) ?? DateTime.now();
+        await db.dailyIncomeRecords.put(rec);
+        restored++;
+      }
+
+      // 6. Reminders
+      final existingReminders = await db.reminders.where().findAll();
+      final remBySync = {for (final r in existingReminders) r.syncId: r};
+      for (final row in reminderRows) {
+        if (row.isEmpty) continue;
+        final syncId = col(row, 0);
+        final r = remBySync[syncId] ?? Reminder();
+        r
+          ..syncId = syncId
+          ..updatedAt = DateTime.tryParse(col(row, 1)) ?? DateTime.now()
+          ..deleted = parseBool(col(row, 2))
+          ..title = col(row, 3)
+          ..description = col(row, 4).isEmpty ? null : col(row, 4)
+          ..category = ReminderCategory.values.firstWhere(
+            (e) => e.name == col(row, 5),
+            orElse: () => ReminderCategory.other,
+          )
+          ..priority = PriorityLevel.values.firstWhere(
+            (e) => e.name == col(row, 6),
+            orElse: () => PriorityLevel.medium,
+          )
+          ..targetDateTime = DateTime.tryParse(col(row, 7)) ?? DateTime.now()
+          ..status = ReminderStatus.values.firstWhere(
+            (e) => e.name == col(row, 8),
+            orElse: () => ReminderStatus.pending,
+          )
+          ..createdAt = DateTime.tryParse(col(row, 9)) ?? DateTime.now()
+          ..completedAt = DateTime.tryParse(col(row, 10))
+          ..syncStatus = 'synced';
+        await db.reminders.put(r);
+        restored++;
+      }
+
+      // 7. ShoppingItems
+      final existingShopping = await db.shoppingItems.where().findAll();
+      final shopBySync = {for (final s in existingShopping) s.syncId: s};
+      for (final row in shoppingRows) {
+        if (row.isEmpty) continue;
+        final syncId = col(row, 0);
+        final s = shopBySync[syncId] ?? ShoppingItem();
+        s
+          ..syncId = syncId
+          ..name = col(row, 1)
+          ..isChecked = parseBool(col(row, 2))
+          ..purchaseDate = DateTime.tryParse(col(row, 3))
+          ..price = parseDbl(col(row, 4))
+          ..realizationPrice = parseDbl(col(row, 5))
+          ..category = col(row, 6).isEmpty ? null : col(row, 6)
+          ..location = col(row, 7).isEmpty ? null : col(row, 7)
+          ..purchasedBy = col(row, 8).isEmpty ? null : col(row, 8)
+          ..notes = col(row, 9).isEmpty ? null : col(row, 9)
+          ..updatedAt = DateTime.tryParse(col(row, 10)) ?? DateTime.now()
+          ..deleted = parseBool(col(row, 11));
+        await db.shoppingItems.put(s);
+        restored++;
+      }
+    });
+
+    return restored;
   }
 
   Future<Set<String>> _ensureRequiredSheetsExist(
@@ -139,7 +342,14 @@ class SyncEngine {
           'UpdatedAt',
           'Deleted'
         ],
-        'DailyIncomeRecords': ['ID', 'Date', 'Amount', 'Notes', 'UpdatedAt'],
+        'DailyIncomeRecords': [
+          'ID',
+          'TargetID',
+          'Date',
+          'Amount',
+          'Notes',
+          'UpdatedAt'
+        ],
         'AppSettings': ['Key', 'Value', 'UpdatedAt'],
         'SyncLogs': ['Timestamp', 'Status', 'Message'],
       };
@@ -203,7 +413,7 @@ class SyncEngine {
           await sheetsApi.spreadsheets.values.batchUpdate(
             sheets.BatchUpdateValuesRequest(
               data: headerRanges,
-              valueInputOption: 'USER_ENTERED',
+              valueInputOption: 'RAW',
             ),
             spreadsheetId,
           );
@@ -278,7 +488,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -357,7 +567,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -418,7 +628,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -470,7 +680,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -555,12 +765,68 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
         ..data = rowsToUpdate
         ..valueInputOption = 'USER_ENTERED';
+      await sheetsApi.spreadsheets.values
+          .batchUpdate(batchRequest, spreadsheetId);
+    }
+  }
+
+  // ── 5b. Daily Income Records (Setoran Tabungan) Sync ──────────────────────
+  Future<void> _syncDailyIncomeRecords(
+      sheets.SheetsApi sheetsApi, String spreadsheetId) async {
+    final range = 'DailyIncomeRecords!A2:Z';
+    final cloudData = await sheetsApi.spreadsheets.values.get(spreadsheetId, range);
+
+    final localRecords = await db.dailyIncomeRecords.where().findAll();
+    final List<List<Object?>> rowsToAppend = [];
+    final List<sheets.ValueRange> rowsToUpdate = [];
+    final Map<String, ({int sheetRow, List<Object?> row})> cloudMap = {};
+
+    if (cloudData.values != null) {
+      for (int i = 0; i < cloudData.values!.length; i++) {
+        final row = cloudData.values![i];
+        if (row.isNotEmpty) {
+          cloudMap[row[0].toString()] = (sheetRow: i + 2, row: row);
+        }
+      }
+    }
+
+    for (final local in localRecords) {
+      final localRow = [
+        local.id.toString(),
+        local.targetId.toString(),
+        local.date.toIso8601String(),
+        local.incomeAmount.toString(),
+        local.notes ?? '',
+        local.updatedAt.toIso8601String(),
+      ];
+      if (cloudMap.containsKey(local.id.toString())) {
+        final cloudEntry = cloudMap[local.id.toString()]!;
+        if (_isRowModified(localRow, cloudEntry.row)) {
+          rowsToUpdate.add(sheets.ValueRange()
+            ..range =
+                'DailyIncomeRecords!A${cloudEntry.sheetRow}:Z${cloudEntry.sheetRow}'
+            ..values = [localRow]);
+        }
+      } else {
+        rowsToAppend.add(localRow);
+      }
+    }
+
+    if (rowsToAppend.isNotEmpty) {
+      final appendRequest = sheets.ValueRange()..values = rowsToAppend;
+      await sheetsApi.spreadsheets.values
+          .append(appendRequest, spreadsheetId, range, valueInputOption: 'RAW');
+    }
+    if (rowsToUpdate.isNotEmpty) {
+      final batchRequest = sheets.BatchUpdateValuesRequest()
+        ..data = rowsToUpdate
+        ..valueInputOption = 'RAW';
       await sheetsApi.spreadsheets.values
           .batchUpdate(batchRequest, spreadsheetId);
     }
@@ -608,7 +874,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -684,7 +950,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -742,7 +1008,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()
@@ -801,7 +1067,7 @@ class SyncEngine {
       final appendRequest = sheets.ValueRange()..values = rowsToAppend;
       await sheetsApi.spreadsheets.values.append(
           appendRequest, spreadsheetId, range,
-          valueInputOption: 'USER_ENTERED');
+          valueInputOption: 'RAW');
     }
     if (rowsToUpdate.isNotEmpty) {
       final batchRequest = sheets.BatchUpdateValuesRequest()

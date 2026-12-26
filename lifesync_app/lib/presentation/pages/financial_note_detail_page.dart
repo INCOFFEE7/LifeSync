@@ -120,6 +120,7 @@ class _FinancialNoteDetailPageState
     String type = itemToEdit?.type ?? 'expense';
     DateTime itemTimestamp = itemToEdit?.createdAt ?? DateTime.now();
     bool showKeypad = false;
+    bool isFirstEditPress = itemToEdit != null;
     String? descError;
     String? nominalError;
     String? bannerError;
@@ -142,14 +143,24 @@ class _FinancialNoteDetailPageState
                 if (bannerError != null) bannerError = null;
                 if (k == 'C') {
                   calcExpr = '0';
+                  isFirstEditPress = false;
                   return;
                 }
-                if (calcExpr == '0' &&
-                    k != '.' &&
-                    k != '+' &&
-                    k != '-' &&
-                    k != '×' &&
-                    k != '÷') {
+                final isOpChar = (String c) =>
+                    c == '+' ||
+                    c == '-' ||
+                    c == '*' ||
+                    c == '/' ||
+                    c == '×' ||
+                    c == '÷';
+                if (isFirstEditPress) {
+                  isFirstEditPress = false;
+                  if (!isOpChar(k) && k != '.') {
+                    calcExpr = k;
+                    return;
+                  }
+                }
+                if (calcExpr == '0' && k != '.' && !isOpChar(k)) {
                   calcExpr = k;
                   return;
                 }
@@ -298,35 +309,7 @@ class _FinancialNoteDetailPageState
                             borderRadius: BorderRadius.circular(14)),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Waktu Transaksi Item',
-                          style: TextStyle(fontSize: 11, color: Colors.grey)),
-                      subtitle: Text(
-                        DateFormat('dd MMMM yyyy, HH:mm', 'id_ID')
-                            .format(itemTimestamp),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      trailing: const Icon(Icons.access_time_filled,
-                          color: Color(0xFF2563EB), size: 20),
-                      onTap: () async {
-                        final picked = await showLsDateTimePickerSheet(
-                          context: context,
-                          initialDateTime: itemTimestamp,
-                          enableTime: true,
-                          title: 'Pilih Tanggal & Waktu Item',
-                          confirmLabel: 'Atur Waktu',
-                        );
-                        if (picked != null && mounted) {
-                          setModalState(() {
-                            itemTimestamp = picked;
-                          });
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     GestureDetector(
                       onTap: () {
                         FocusScope.of(context).unfocus();
@@ -399,6 +382,34 @@ class _FinancialNoteDetailPageState
                         ),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Waktu Transaksi Item',
+                          style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      subtitle: Text(
+                        DateFormat('dd MMMM yyyy, HH:mm', 'id_ID')
+                            .format(itemTimestamp),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      trailing: const Icon(Icons.access_time_filled,
+                          color: Color(0xFF2563EB), size: 20),
+                      onTap: () async {
+                        final picked = await showLsDateTimePickerSheet(
+                          context: context,
+                          initialDateTime: itemTimestamp,
+                          enableTime: true,
+                          title: 'Pilih Tanggal & Waktu Item',
+                          confirmLabel: 'Atur Waktu',
+                        );
+                        if (picked != null && mounted) {
+                          setModalState(() {
+                            itemTimestamp = picked;
+                          });
+                        }
+                      },
+                    ),
                     if (showKeypad) ...[
                       const SizedBox(height: 12),
                       CustomNumericKeypad(
@@ -442,6 +453,9 @@ class _FinancialNoteDetailPageState
                         }
 
                         if (itemToEdit != null) {
+                          if (itemToEdit.amount != finalVal) {
+                            itemToEdit.previousAmount ??= itemToEdit.amount;
+                          }
                           itemToEdit.description = desc;
                           itemToEdit.amount = finalVal;
                           itemToEdit.type = type;

@@ -215,12 +215,10 @@ class _AddEditBillPageState extends ConsumerState<AddEditBillPage> {
     if (picked != null && mounted) {
       final pickedKey = IsarBillRepository.formatMonthKey(picked);
       if (pickedKey.compareTo(_month) < 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Bulan akhir tidak boleh lebih awal dari bulan mulai tagihan.'),
-            backgroundColor: LsColors.expense,
-          ),
+        showLsToast(
+          context,
+          'Bulan akhir tidak boleh lebih awal dari bulan mulai tagihan.',
+          type: LsToastType.error,
         );
         return;
       }
@@ -343,8 +341,11 @@ class _AddEditBillPageState extends ConsumerState<AddEditBillPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+        showLsToast(
+          context,
+          'Gagal menyimpan: $e',
+          type: LsToastType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -997,6 +998,15 @@ class _AddEditBillPageState extends ConsumerState<AddEditBillPage> {
                 'Jadwal & Pengingat', Icons.event_rounded, LsColors.violet, [
               if (!isReceivable) ...[
                 _buildRecurrenceSelector(),
+                const SizedBox(height: 8),
+                const LsHintCard(
+                  title: 'Penjelasan Periode Tagihan',
+                  lines: [
+                    '• Bulanan Otomatis: disalin otomatis saat bulan berikutnya dibuka.',
+                    '• Rentang Bulan: aktif hanya dari bulan mulai sampai bulan akhir.',
+                    '• 1 Bulan Saja: tidak disalin ke bulan berikutnya.',
+                  ],
+                ),
                 const SizedBox(height: 12),
               ],
               Row(

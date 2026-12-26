@@ -19,6 +19,9 @@ import 'package:lifesync_app/domain/entities/shopping_item.dart';
 import 'package:lifesync_app/domain/entities/reminder.dart';
 import 'package:lifesync_app/domain/entities/income_target.dart';
 import 'package:lifesync_app/domain/entities/daily_income_record.dart';
+import 'package:lifesync_app/domain/entities/app_settings.dart';
+import 'package:lifesync_app/data/repositories/isar_bill_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class DatabaseBackupService {
   static const String backupMagicHeader = 'WTDBACKUP_V1:';
@@ -34,6 +37,10 @@ class DatabaseBackupService {
     final targets = await db.incomeTargets.where().findAll();
     final incomeRecords = await db.dailyIncomeRecords.where().findAll();
     final reminders = await db.reminders.where().findAll();
+    final settings = await db.appSettings.get(1);
+    final prefs = await SharedPreferences.getInstance();
+    final billRecurrenceRulesRaw =
+        prefs.getString(IsarBillRepository.recurrencePrefsKey);
 
     return {
       'meta': {
@@ -153,6 +160,11 @@ class DatabaseBackupService {
                 'deleted': r.deleted,
               })
           .toList(),
+      'appSettings': {
+        'customCategories': settings?.customCategories ?? const <String>[],
+      },
+      if (billRecurrenceRulesRaw != null && billRecurrenceRulesRaw.isNotEmpty)
+        'billRecurrenceRulesRaw': billRecurrenceRulesRaw,
     };
   }
 
@@ -222,6 +234,29 @@ class DatabaseBackupService {
     int restoredCount = 0;
 
     await db.writeTxn(() async {
+      // Bersihkan koleksi terkait terlebih dahulu agar ID tidak bertabrakan / mencampur item dari dua nota berbeda
+      if (snapshot['financialNotes'] is List) {
+        await db.financialNotes.clear();
+      }
+      if (snapshot['financialItems'] is List) {
+        await db.financialItems.clear();
+      }
+      if (snapshot['bills'] is List) {
+        await db.bills.clear();
+      }
+      if (snapshot['shoppingItems'] is List) {
+        await db.shoppingItems.clear();
+      }
+      if (snapshot['incomeTargets'] is List) {
+        await db.incomeTargets.clear();
+      }
+      if (snapshot['dailyIncomeRecords'] is List) {
+        await db.dailyIncomeRecords.clear();
+      }
+      if (snapshot['reminders'] is List) {
+        await db.reminders.clear();
+      }
+
       // 1. Financial Notes
       if (snapshot['financialNotes'] is List) {
         for (final raw in snapshot['financialNotes']) {
@@ -402,7 +437,27 @@ class DatabaseBackupService {
           restoredCount++;
         }
       }
+
+      // 8. AppSettings (Kategori Kustom)
+      if (snapshot['appSettings'] is Map) {
+        final settingsMap =
+            Map<String, dynamic>.from(snapshot['appSettings'] as Map);
+        final cats = (settingsMap['customCategories'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            <String>[];
+        final settings = (await db.appSettings.get(1)) ?? (AppSettings()..id = 1);
+        settings.customCategories = cats;
+        await db.appSettings.put(settings);
+      }
     });
+
+    // Pulihkan aturan tagihan bulanan berulang jika tersedia
+    final rulesRaw = snapshot['billRecurrenceRulesRaw'] as String?;
+    if (rulesRaw != null && rulesRaw.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(IsarBillRepository.recurrencePrefsKey, rulesRaw);
+    }
 
     return restoredCount;
   }
@@ -424,7 +479,7 @@ class DatabaseBackupService {
           context: context,
           title: 'Cadangan Berhasil Dibuat',
           message:
-              'Total $totalRec data berhasil diamankan dalam berkas terenkripsi:\n\n${file.path}',
+              'Total $totalRec data berhasil disimpan dalam berkas cadangan (.wtdbackup):\n\n${file.path}',
           buttonLabel: 'Mengerti',
           icon: Icons.verified_user_rounded,
           color: LsColors.income,

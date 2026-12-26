@@ -496,8 +496,8 @@ class IsarBillRepository {
         await _dbService.db.bills.put(bill);
       }
     });
-    // Cancel notification using bill id offset
-    await _notifService.cancelNotification(id + 800000);
+    // Cancel notification using bill id offset (clamped to 31-bit Android int ID)
+    await _notifService.cancelNotification((id + 800000) & 0x7FFFFFFF);
   }
 
   /// Opsi 1: Hapus tagihan untuk bulan ini saja (bulan-bulan berikutnya tetap berjalan).
@@ -616,7 +616,7 @@ class IsarBillRepository {
     });
 
     for (final b in toDelete) {
-      await _notifService.cancelNotification(b.id + 800000);
+      await _notifService.cancelNotification((b.id + 800000) & 0x7FFFFFFF);
     }
 
     return toDelete.length;
@@ -648,7 +648,7 @@ class IsarBillRepository {
   }
 
   Future<void> _scheduleBillNotification(Bill bill) async {
-    final notifId = bill.id + 800000; // Unique offset for bill notifications
+    final notifId = (bill.id + 800000) & 0x7FFFFFFF; // Unique 31-bit offset for bill notifications
 
     // Cancellation if paid or deleted or no reminder
     if (bill.isPaid || bill.deleted || bill.reminderDaysBefore < 0) {
@@ -683,7 +683,6 @@ class IsarBillRepository {
         body:
             'Tagihan ${bill.name} sebesar Rp ${bill.amount.toInt()} belum dibayar & jatuh tempo segera.',
         scheduledTime: scheduledDate,
-        sound: 'silent',
         payload: payload,
         featureName: 'Tagihan',
       );

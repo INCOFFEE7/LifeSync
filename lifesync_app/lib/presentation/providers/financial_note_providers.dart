@@ -51,6 +51,7 @@ final financialNotesNotifierProvider = StateNotifierProvider<FinancialNotesNotif
 
 class FinancialNotesNotifier extends StateNotifier<AsyncValue<List<NoteWithItems>>> {
   final Ref _ref;
+  bool _migrationChecked = false;
 
   FinancialNotesNotifier(this._ref) : super(const AsyncValue.loading()) {
     loadNotes();
@@ -58,22 +59,34 @@ class FinancialNotesNotifier extends StateNotifier<AsyncValue<List<NoteWithItems
 
   Future<void> loadNotes() async {
     try {
-      state = const AsyncValue.loading();
-      final dbService = _ref.read(databaseServiceProvider);
-      try {
-        final migration = FinancialMigrationService(dbService.db);
-        await migration.migrateLegacyRecordsIfNeeded();
-      } catch (_) {}
+      if (state is! AsyncData) {
+        state = const AsyncValue.loading();
+      }
+      if (!_migrationChecked) {
+        _migrationChecked = true;
+        final dbService = _ref.read(databaseServiceProvider);
+        try {
+          final migration = FinancialMigrationService(dbService.db);
+          await migration.migrateLegacyRecordsIfNeeded();
+        } catch (_) {}
+      }
 
       final repo = _ref.read(financialNoteRepositoryProvider);
       final notes = await repo.getAllNotes();
       final allItems = await repo.getAllItems();
 
-      final List<NoteWithItems> result = [];
-      for (final note in notes) {
-        final noteItems = allItems.where((i) => i.noteId == note.id).toList();
-        result.add(NoteWithItems(note: note, items: noteItems));
+      final itemsByNoteId = <int, List<FinancialItem>>{};
+      for (final item in allItems) {
+        itemsByNoteId.putIfAbsent(item.noteId, () => []).add(item);
       }
+
+      final List<NoteWithItems> result = [
+        for (final note in notes)
+          NoteWithItems(
+            note: note,
+            items: itemsByNoteId[note.id] ?? const [],
+          ),
+      ];
 
       state = AsyncValue.data(result);
     } catch (e, st) {
@@ -81,13 +94,17 @@ class FinancialNotesNotifier extends StateNotifier<AsyncValue<List<NoteWithItems
     }
   }
 
-  Future<void> addNoteWithItems(FinancialNote note, List<FinancialItem> items) async {
+  Future<void> addNoteWithItems(
+      FinancialNote note, List<FinancialItem> items) async {
     final repo = _ref.read(financialNoteRepositoryProvider);
-    final noteId = await repo.saveNote(note);
-    for (final item in items) {
-      item.noteId = noteId;
-      await repo.saveItem(item);
-    }
+    await repo.saveNoteWithItems(note, items);
+    await loadNotes();
+  }
+
+  Future<void> replaceNoteWithItems(
+      FinancialNote note, List<FinancialItem> items) async {
+    final repo = _ref.read(financialNoteRepositoryProvider);
+    await repo.replaceNoteWithItems(note, items);
     await loadNotes();
   }
 
@@ -138,9 +155,12 @@ final filteredNotesProvider = Provider<List<NoteWithItems>>((ref) {
           case NoteFilterMode.specificDate:
             return d.year == target.year && d.month == target.month && d.day == target.day;
           case NoteFilterMode.weekly:
-            final startOfWeek = target.subtract(Duration(days: target.weekday - 1));
-            final endOfWeek = startOfWeek.add(const Duration(days: 6, hours: 23, minutes: 59));
-            return d.isAfter(startOfWeek.subtract(const Duration(seconds: 1))) && d.isBefore(endOfWeek);
+            final monday = target.subtract(Duration(days: target.weekday - 1));
+            final startOfWeek =
+                DateTime(monday.year, monday.month, monday.day, 0, 0, 0);
+            final endOfWeek = DateTime(
+                monday.year, monday.month, monday.day + 6, 23, 59, 59, 999);
+            return !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek);
           case NoteFilterMode.monthly:
             return d.year == target.year && d.month == target.month;
         }

@@ -110,8 +110,18 @@ class _MainPageState extends ConsumerState<MainPage>
   }
 
   void _startDueCheckTimer() {
-    _dueCheckTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
-      _checkDueItems();
+    _dueCheckTimer?.cancel();
+    final now = DateTime.now();
+    // Jadwalkan satu-kali (one-shot) menuju pukul 18:00 hari ini (atau besok jika sudah lewat)
+    DateTime nextRun = DateTime(now.year, now.month, now.day, 18, 0, 5);
+    if (!nextRun.isAfter(now)) {
+      nextRun = nextRun.add(const Duration(days: 1));
+    }
+    final delay = nextRun.difference(now);
+    _dueCheckTimer = Timer(delay, () async {
+      if (!mounted) return;
+      await _checkDueItems();
+      if (mounted) _startDueCheckTimer();
     });
   }
 
@@ -598,12 +608,12 @@ class _FluidBottomBarState extends State<FluidBottomBar>
     _toCol = _fromCol;
     _navAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 250),
     )..addListener(() => setState(() {}));
 
     _reTapController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 180),
     )..addListener(() => setState(() {}));
   }
 
@@ -612,7 +622,7 @@ class _FluidBottomBarState extends State<FluidBottomBar>
     super.didUpdateWidget(oldWidget);
     if (widget.currentIndex != oldWidget.currentIndex) {
       final currentProg =
-          Curves.easeInOutCubic.transform(_navAnimController.value);
+          Curves.easeOutCubic.transform(_navAnimController.value);
       _fromCol = _fromCol + (_toCol - _fromCol) * currentProg;
       _toCol = _tabToCol(widget.currentIndex);
       _navAnimController.forward(from: 0.0);
@@ -648,7 +658,7 @@ class _FluidBottomBarState extends State<FluidBottomBar>
           final colWidth = totalWidth / 5.0;
 
           final t = _navAnimController.value;
-          final travelProg = Curves.easeInOutCubic.transform(t);
+          final travelProg = Curves.easeOutCubic.transform(t);
           final colPos = _fromCol + (_toCol - _fromCol) * travelProg;
           final centerX = (colPos + 0.5) * colWidth;
 

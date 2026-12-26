@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lifesync_app/presentation/providers/financial_note_providers.dart';
 import 'package:lifesync_app/presentation/pages/financial_note_detail_page.dart';
+import 'package:lifesync_app/presentation/pages/add_edit_financial_note_page.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 import 'package:lifesync_app/presentation/widgets/ls_date_time_picker_sheet.dart';
 
@@ -24,6 +25,7 @@ class _FinancialRecordsHomePageState
   DateTime? _selectedDay;
   String _periodScope = 'month'; // 'month', 'all', 'range'
   DateTimeRange? _selectedDateRange;
+  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
   String get lang => ref.watch(localeProvider).languageCode;
@@ -42,6 +44,7 @@ class _FinancialRecordsHomePageState
   @override
   void dispose() {
     _dayScrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -229,20 +232,20 @@ class _FinancialRecordsHomePageState
           );
         }).toList(),
         child: Container(
-          width: 36,
-          height: 36,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: isHighlighted
                 ? color.withValues(alpha: 0.12)
                 : LsColors.paper(context),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isHighlighted ? color : LsColors.line(context),
               width: isHighlighted ? 1.5 : 1.0,
             ),
           ),
           child: Icon(icon,
-              size: 18, color: isHighlighted ? color : LsColors.ink(context)),
+              size: 19, color: isHighlighted ? color : LsColors.ink(context)),
         ),
       ),
     );
@@ -264,19 +267,19 @@ class _FinancialRecordsHomePageState
     final isMonth = _periodScope == 'month';
 
     Widget arrow(IconData icon, int delta) => InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(10),
           onTap: isMonth ? () => _shiftMonth(delta) : null,
           child: Opacity(
             opacity: isMonth ? 1.0 : 0.25,
             child: Container(
-              width: 32,
-              height: 32,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: LsColors.paper(context),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: LsColors.line(context)),
               ),
-              child: Icon(icon, size: 18, color: LsColors.ink(context)),
+              child: Icon(icon, size: 20, color: LsColors.ink(context)),
             ),
           ),
         );
@@ -340,50 +343,62 @@ class _FinancialRecordsHomePageState
                     }
                   },
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    arrow(Icons.chevron_left_rounded, -1),
-                    const SizedBox(width: 6),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        if (_periodScope == 'range') {
-                          _pickDateRange();
-                        } else {
-                          _pickMonth();
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: LsColors.paper(context),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: LsColors.line(context)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              label,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: LsColors.ink(context),
-                                letterSpacing: -0.2,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        arrow(Icons.chevron_left_rounded, -1),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              if (_periodScope == 'range') {
+                                _pickDateRange();
+                              } else {
+                                _pickMonth();
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: LsColors.paper(context),
+                                borderRadius: BorderRadius.circular(8),
+                                border:
+                                    Border.all(color: LsColors.line(context)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: LsColors.ink(context),
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(Icons.arrow_drop_down_rounded,
+                                      size: 18, color: LsColors.mute(context)),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(Icons.arrow_drop_down_rounded,
-                                size: 18, color: LsColors.mute(context)),
-                          ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 4),
+                        arrow(Icons.chevron_right_rounded, 1),
+                      ],
                     ),
-                    const SizedBox(width: 6),
-                    arrow(Icons.chevron_right_rounded, 1),
-                  ],
+                  ),
                 ),
                 if (_periodScope == 'month' && _selectedDay != null)
                   InkWell(
@@ -582,7 +597,13 @@ class _FinancialRecordsHomePageState
             }
             return true;
           }).toList()
-            ..sort((a, b) => b.note.date.compareTo(a.note.date));
+            ..sort((a, b) {
+              final dateCmp = b.note.date.compareTo(a.note.date);
+              if (dateCmp != 0) return dateCmp;
+              final createdCmp = b.note.createdAt.compareTo(a.note.createdAt);
+              if (createdCmp != 0) return createdCmp;
+              return b.note.id.compareTo(a.note.id);
+            });
 
           double totalIncome = 0.0;
           double totalExpense = 0.0;
@@ -600,8 +621,24 @@ class _FinancialRecordsHomePageState
               _buildSummaryHeader(totalIncome, totalExpense, balance, isDark),
 
               Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: LsHintCard(
+                  title: lang == 'en' ? 'Quick Tips' : 'Panduan Singkat',
+                  lines: [
+                    lang == 'en'
+                        ? '• Use the top-left icon to switch Month, Range, or All data.'
+                        : '• Gunakan ikon kiri atas untuk filter Bulan, Rentang, atau Semua data.',
+                    lang == 'en'
+                        ? '• Tap a date strip to filter daily; tap × to show all dates.'
+                        : '• Ketuk tanggal di strip kalender untuk filter harian; ketuk × untuk hapus filter.',
+                  ],
+                ),
+              ),
+
+              Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: TextField(
+                  controller: _searchController,
                   onChanged: (val) => setState(() => _searchQuery = val.trim()),
                   decoration: InputDecoration(
                     hintText: AppTranslations.get(
@@ -614,7 +651,11 @@ class _FinancialRecordsHomePageState
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () => setState(() => _searchQuery = ''),
+                            onPressed: () {
+                              _searchController.clear();
+                              FocusScope.of(context).unfocus();
+                              setState(() => _searchQuery = '');
+                            },
                           )
                         : null,
                     isDense: true,
@@ -774,6 +815,32 @@ class _FinancialRecordsHomePageState
               AppTranslations.get(lang, 'klik_tambah_catatan_sub'),
               style: TextStyle(fontSize: 12, color: LsColors.mute(context)),
               textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AddEditFinancialNotePage(
+                      initialDate: _selectedDay ?? _selectedDate,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(
+                lang == 'en' ? 'Add Record' : 'Tambah Catatan',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: LsColors.brand,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
             ),
           ],
         ),

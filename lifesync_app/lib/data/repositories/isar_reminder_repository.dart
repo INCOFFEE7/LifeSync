@@ -41,9 +41,9 @@ class IsarReminderRepository implements ReminderRepository {
         await _dbService.db.reminders.put(reminder);
       }
     });
-    // Cancel scheduled notification immediately
+    // Cancel scheduled notification immediately (clamped to 31-bit Android int ID)
     try {
-      await NotificationService().cancelNotification(id);
+      await NotificationService().cancelNotification(id & 0x7FFFFFFF);
     } catch (e) {
       print('Error cancelling reminder notification: $e');
     }

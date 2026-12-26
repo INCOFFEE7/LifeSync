@@ -4,6 +4,10 @@ import 'package:lifesync_app/data/providers/google_auth_provider.dart';
 import 'package:lifesync_app/data/services/google_drive_service.dart';
 import 'package:lifesync_app/core/sync/sync_engine.dart';
 import 'package:lifesync_app/core/services/csv_export_service.dart';
+import 'package:lifesync_app/presentation/providers/dashboard_provider.dart';
+import 'package:lifesync_app/presentation/providers/financial_note_providers.dart';
+import 'package:lifesync_app/presentation/providers/repository_providers.dart';
+import 'package:lifesync_app/presentation/providers/shopping_providers.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 
 class CloudBackupSettingsScreen extends ConsumerStatefulWidget {
@@ -309,11 +313,17 @@ class _CloudBackupSettingsScreenState extends ConsumerState<CloudBackupSettingsS
     setState(() { _isSyncing = true; _lastError = null; });
     try {
       final syncEngine = ref.read(syncEngineProvider);
-      await syncEngine.performSync();
+      await syncEngine.performSync(forceSync: true);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ Sync berhasil! Data diperbarui di Google Sheets.'),
+            content: Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+                SizedBox(width: 8),
+                Expanded(child: Text('Sync berhasil! Data diperbarui di Google Sheets.')),
+              ],
+            ),
             backgroundColor: LsColors.income,
           ),
         );
@@ -329,7 +339,7 @@ class _CloudBackupSettingsScreenState extends ConsumerState<CloudBackupSettingsS
     final confirmed = await showLsConfirmDialog(
       context: context,
       title: 'Restore Data?',
-      message: 'Data lokal yang berbeda dari Google Sheets akan disinkronkan dan diperbarui. Lanjutkan?',
+      message: 'Data dari Google Sheets akan ditarik dan dipulihkan ke perangkat ini. Lanjutkan?',
       confirmLabel: 'Ya, Restore',
       cancelLabel: 'Batal',
       isDanger: false,
@@ -339,11 +349,23 @@ class _CloudBackupSettingsScreenState extends ConsumerState<CloudBackupSettingsS
     setState(() { _isSyncing = true; _lastError = null; });
     try {
       final syncEngine = ref.read(syncEngineProvider);
-      await syncEngine.performSync();
+      final restoredCount = await syncEngine.performRestore();
+      ref.invalidate(dashboardDataProvider);
+      ref.invalidate(financialNotesNotifierProvider);
+      ref.invalidate(shoppingItemsProvider);
+      ref.invalidate(targetsStreamProvider);
+      ref.invalidate(remindersStreamProvider);
+      ref.invalidate(billsStreamProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Restore berhasil! Data telah disinkronkan.'),
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Restore berhasil! $restoredCount data dipulihkan dari Google Sheets.')),
+              ],
+            ),
             backgroundColor: LsColors.income,
           ),
         );

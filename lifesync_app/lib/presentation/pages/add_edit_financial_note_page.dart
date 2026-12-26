@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:lifesync_app/domain/entities/financial_note.dart';
 import 'package:lifesync_app/domain/entities/financial_item.dart';
 import 'package:lifesync_app/presentation/providers/financial_note_providers.dart';
-import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:lifesync_app/presentation/widgets/custom_numeric_keypad.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 import 'package:lifesync_app/presentation/widgets/ls_date_time_picker_sheet.dart';
@@ -294,7 +293,8 @@ class _AddEditFinancialNotePageState
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                          color:
+                              const Color(0xFFEF4444).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                               color: const Color(0xFFEF4444), width: 1.2),
@@ -759,8 +759,11 @@ class _AddEditFinancialNotePageState
 
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Judul Catatan tidak boleh kosong')));
+      showLsToast(
+        context,
+        'Judul Catatan tidak boleh kosong',
+        type: LsToastType.warning,
+      );
       return;
     }
 
@@ -793,23 +796,14 @@ class _AddEditFinancialNotePageState
           ..notes = _notesController.text.trim().isEmpty
               ? null
               : _notesController.text.trim();
-        await noteNotifier.updateNote(existing);
-
-        // Update items
-        final repo = ref.read(financialNoteRepositoryProvider);
-        await repo.deleteItemsByNoteId(existing.id);
-        for (final item in _draftItems) {
-          item.noteId = existing.id;
-          await repo.saveItem(item);
-        }
-        await noteNotifier.loadNotes();
+        await noteNotifier.replaceNoteWithItems(existing, _draftItems);
       }
 
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+      if (mounted) {
+        showLsToast(context, 'Gagal menyimpan: $e', type: LsToastType.error);
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -1088,7 +1082,8 @@ class _AddEditFinancialNotePageState
                       )
                     else
                       ListView.separated(
-                        key: ValueKey('draft_items_${_draftItems.length}_${_draftItems.fold(0.0, (s, i) => s + i.amount + i.updatedAt.millisecondsSinceEpoch)}'),
+                        key: ValueKey(
+                            'draft_items_${_draftItems.length}_${_draftItems.fold(0.0, (s, i) => s + i.amount + i.updatedAt.millisecondsSinceEpoch)}'),
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _draftItems.length,
@@ -1099,7 +1094,8 @@ class _AddEditFinancialNotePageState
                           final c =
                               isIncome ? LsColors.income : LsColors.expense;
                           return LsCard(
-                            key: ValueKey('item_${idx}_${item.description}_${item.amount}_${item.type}_${item.updatedAt.millisecondsSinceEpoch}'),
+                            key: ValueKey(
+                                'item_${idx}_${item.description}_${item.amount}_${item.type}_${item.updatedAt.millisecondsSinceEpoch}'),
                             padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
                             child: Row(
                               children: [

@@ -14,6 +14,7 @@ import 'package:lifesync_app/domain/entities/bill.dart';
 import 'package:lifesync_app/domain/entities/shopping_item.dart';
 import 'package:lifesync_app/domain/entities/reminder.dart';
 import 'package:lifesync_app/domain/entities/income_target.dart';
+import 'package:lifesync_app/domain/entities/daily_income_record.dart';
 import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 
@@ -81,6 +82,17 @@ class CsvExportService {
       final endStr = DateFormat('yyyy-MM-dd').format(t.endDate);
       buffer.writeln(
           '${t.id},"${_escape(t.name)}",${_safeInt(t.targetAmount)},${t.mode},${_safeInt(t.fixedDailyAmount)},$startStr,$endStr,${t.status.name}');
+    }
+    buffer.writeln();
+
+    // 4b. Riwayat Setoran Tabungan
+    buffer.writeln('# RIWAYAT SETORAN TABUNGAN');
+    buffer.writeln('ID,ID Target,Tanggal,Nominal Setoran,Catatan');
+    final incomeRecords = await db.dailyIncomeRecords.where().findAll();
+    for (final rec in incomeRecords) {
+      final recDateStr = DateFormat('yyyy-MM-dd').format(rec.date);
+      buffer.writeln(
+          '${rec.id},${rec.targetId},$recDateStr,${_safeInt(rec.incomeAmount)},"${_escape(rec.notes ?? '')}"');
     }
     buffer.writeln();
 

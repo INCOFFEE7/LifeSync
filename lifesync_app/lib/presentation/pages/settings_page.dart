@@ -8,6 +8,7 @@ import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/providers/settings_provider.dart';
 import 'package:lifesync_app/core/utils/translations.dart';
@@ -64,9 +65,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _loadVersion() async {
-    setState(() {
-      _version = 'v2026.11.06.01.01';
-    });
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _version = 'v${info.version} (${info.buildNumber})';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _version = 'v2026.11.06';
+        });
+      }
+    }
   }
 
   Future<void> _testSound() async {
@@ -370,7 +382,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 if (snd.contains('/')) {
                   return AppTranslations.get(lang, 'custom_sound');
                 }
-                if (snd == 'ringtone_2.mp3') return 'Nada Dering 2 (Sweet Bells)';
+                if (snd == 'ringtone_2.mp3')
+                  return 'Nada Dering 2 (Sweet Bells)';
                 if (snd == 'ringtone_3.mp3') {
                   return 'Nada Dering 3 (Peaceful Acoustic)';
                 }
@@ -672,20 +685,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         ref.invalidate(billsStreamProvider);
 
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Seluruh data berhasil dihapus.'),
-                              backgroundColor: LsColors.expense,
-                            ),
+                          showLsToast(
+                            context,
+                            'Seluruh data berhasil dihapus.',
+                            type: LsToastType.error,
                           );
                         }
                       } catch (e) {
                         if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Gagal menghapus data: $e'),
-                              backgroundColor: LsColors.expense,
-                            ),
+                          showLsToast(
+                            context,
+                            'Gagal menghapus data: $e',
+                            type: LsToastType.error,
                           );
                         }
                       }

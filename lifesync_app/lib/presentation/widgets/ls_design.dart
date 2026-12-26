@@ -4,10 +4,10 @@ import 'package:lifesync_app/config/app_variant.dart';
 
 class LsColors {
   static const brand = Color(0xFF2563EB);
-  static const income = Color(0xFF10B981);
-  static const expense = Color(0xFFEF4444);
-  static const violet = Color(0xFF8B5CF6);
-  static const amber = Color(0xFFF59E0B);
+  static const income = Color(0xFF047857);
+  static const expense = Color(0xFFDC2626);
+  static const violet = Color(0xFF7C3AED);
+  static const amber = Color(0xFFB45309);
   static const navy = Color(0xFF0F172A);
   static const heroTop = Color(0xFF1E3A8A);
   static const heroBottom = Color(0xFF1D4ED8);
@@ -27,7 +27,7 @@ class LsColors {
       Theme.of(c).brightness == Brightness.dark ? Colors.white : navy;
   static Color mute(BuildContext c) => Theme.of(c).brightness == Brightness.dark
       ? const Color(0xFF94A3B8)
-      : const Color(0xFF64748B);
+      : const Color(0xFF475569);
 }
 
 class LsCard extends StatelessWidget {
@@ -174,9 +174,9 @@ class LsSectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(44, 44),
+              tapTargetSize: MaterialTapTargetSize.padded,
             ),
             child: Text(actionLabel!,
                 style:
@@ -194,15 +194,22 @@ class LsChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark
+        ? HSLColor.fromColor(color)
+            .withLightness(
+                HSLColor.fromColor(color).lightness.clamp(0.72, 0.84))
+            .toColor()
+        : color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(label,
           style: TextStyle(
-              fontSize: 10.5, fontWeight: FontWeight.w800, color: color)),
+              fontSize: 10.5, fontWeight: FontWeight.w800, color: fg)),
     );
   }
 }
@@ -1542,4 +1549,151 @@ Future<DateTime?> showLsMonthYearPickerSheet({
       );
     },
   );
+}
+
+enum LsToastType { success, error, warning, info }
+
+void showLsToast(
+  BuildContext context,
+  String message, {
+  LsToastType type = LsToastType.info,
+  Duration duration = const Duration(seconds: 3),
+}) {
+  final Color bg;
+  final IconData icon;
+  switch (type) {
+    case LsToastType.success:
+      bg = LsColors.income;
+      icon = Icons.check_circle_outline_rounded;
+      break;
+    case LsToastType.error:
+      bg = LsColors.expense;
+      icon = Icons.error_outline_rounded;
+      break;
+    case LsToastType.warning:
+      bg = LsColors.amber;
+      icon = Icons.warning_amber_rounded;
+      break;
+    case LsToastType.info:
+      bg = LsColors.brand;
+      icon = Icons.info_outline_rounded;
+      break;
+  }
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        duration: duration,
+        backgroundColor: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+        content: Row(
+          children: [
+            Icon(icon, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
+class LsHintCard extends StatefulWidget {
+  final String title;
+  final List<String> lines;
+  final IconData icon;
+  final Color color;
+  final bool initiallyExpanded;
+
+  const LsHintCard({
+    super.key,
+    required this.title,
+    required this.lines,
+    this.icon = Icons.lightbulb_outline_rounded,
+    this.color = LsColors.brand,
+    this.initiallyExpanded = false,
+  });
+
+  @override
+  State<LsHintCard> createState() => _LsHintCardState();
+}
+
+class _LsHintCardState extends State<LsHintCard> {
+  late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color;
+    return Material(
+      color: color.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _expanded = !_expanded),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: color.withValues(alpha: 0.16)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(widget.icon, size: 14, color: color),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 16,
+                    color: color,
+                  ),
+                ],
+              ),
+              if (_expanded) ...[
+                const SizedBox(height: 4),
+                for (final line in widget.lines)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      line,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: LsColors.ink(context),
+                        height: 1.32,
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

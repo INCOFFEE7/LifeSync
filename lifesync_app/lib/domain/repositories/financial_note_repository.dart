@@ -13,4 +13,8 @@ abstract class FinancialNoteRepository {
   Future<void> deleteItemsByNoteId(int noteId);
 
   Future<List<FinancialItem>> getAllItems();
+
+  Future<int> saveNoteWithItems(FinancialNote note, List<FinancialItem> items);
+  Future<void> replaceNoteWithItems(
+      FinancialNote note, List<FinancialItem> items);
 }

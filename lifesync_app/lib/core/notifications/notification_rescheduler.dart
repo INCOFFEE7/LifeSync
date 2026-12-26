@@ -131,13 +131,56 @@ class NotificationRescheduler {
     try {
       final now = DateTime.now();
       final List<Bill> allBills = await _dbService.db.bills.where().findAll();
+      int scheduled = 0;
+      int cancelled = 0;
 
       for (final bill in allBills) {
-        final notifId = bill.id + 800000;
-        if (bill.deleted || bill.isPaid || bill.dueDate.isBefore(now)) {
+        final notifId = (bill.id + 800000) & 0x7FFFFFFF;
+        if (bill.deleted || bill.isPaid || bill.reminderDaysBefore < 0) {
           await _notifService.cancelNotification(notifId);
+          cancelled++;
+          continue;
         }
+
+        final targetDate = bill.dueDate;
+        DateTime scheduledDate = bill.reminderDaysBefore == 0
+            ? targetDate
+            : targetDate.subtract(Duration(days: bill.reminderDaysBefore));
+
+        if (!scheduledDate.isAfter(now)) {
+          if (targetDate.isAfter(now)) {
+            scheduledDate = targetDate;
+          } else {
+            await _notifService.cancelNotification(notifId);
+            cancelled++;
+            continue;
+          }
+        }
+
+        final payload = jsonEncode({
+          'id': bill.id,
+          'title': 'Tagihan Jatuh Tempo: ${bill.name}',
+          'body':
+              'Tagihan ${bill.name} sebesar Rp ${bill.amount.toInt()} belum dibayar & jatuh tempo pada ${targetDate.day}/${targetDate.month}/${targetDate.year}.',
+          'type': 'bill',
+          'amount': bill.amount,
+          'dueDate': bill.dueDate.toIso8601String(),
+        });
+
+        final ok = await _notifService.scheduleNotification(
+          id: notifId,
+          title: 'Tagihan Jatuh Tempo: ${bill.name}',
+          body:
+              'Tagihan ${bill.name} sebesar Rp ${bill.amount.toInt()} belum dibayar & jatuh tempo segera.',
+          scheduledTime: scheduledDate,
+          payload: payload,
+          featureName: 'Tagihan',
+        );
+        if (ok) scheduled++;
       }
+
+      debugPrint(
+          '[Rescheduler] Bills: $scheduled dijadwalkan, $cancelled dibatalkan');
     } catch (e) {
       debugPrint('[Rescheduler] Bill reconciliation error: $e');
     }

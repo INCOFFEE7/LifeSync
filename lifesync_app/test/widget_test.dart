@@ -285,6 +285,32 @@ void main() {
       );
     });
 
+    test(
+        'DatabaseBackupService snapshot includes appSettings & billRecurrenceRulesRaw in roundtrip',
+        () {
+      final fullSnapshot = <String, dynamic>{
+        'meta': {
+          'appName': 'WhatToDo',
+          'version': 1,
+          'exportedAt': '2026-12-09T09:00:00.000Z',
+          'totalRecords': 2,
+        },
+        'financialNotes': [
+          {'id': 1, 'title': 'Belanja Mingguan', 'date': '2026-12-07T00:00:00.000'}
+        ],
+        'appSettings': {
+          'customCategories': ['Hobi', 'Donasi'],
+        },
+        'billRecurrenceRulesRaw': '{"listrik":{"mode":"auto","startMonth":"2026-12"}}',
+      };
+
+      final encoded = DatabaseBackupService.encryptSnapshot(fullSnapshot);
+      final decoded = DatabaseBackupService.decryptSnapshot(encoded);
+      expect(decoded, isNotNull);
+      expect(decoded!['appSettings']['customCategories'], ['Hobi', 'Donasi']);
+      expect(decoded['billRecurrenceRulesRaw'], contains('"listrik"'));
+    });
+
     test('FontSizeNotifier initializes default 1.0 and persists update',
         () async {
       SharedPreferences.setMockInitialValues({'app_font_scale': 1.0});

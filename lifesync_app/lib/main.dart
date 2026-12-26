@@ -11,7 +11,6 @@ import 'package:lifesync_app/core/theme/app_theme.dart';
 import 'package:lifesync_app/presentation/screens/beebee_splash_screen.dart';
 import 'package:lifesync_app/presentation/screens/animated_splash_screen.dart';
 import 'package:lifesync_app/core/services/home_widget_service.dart';
-import 'package:lifesync_app/core/services/midnight_sync_service.dart';
 import 'package:lifesync_app/core/sync/background_sync.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -75,12 +74,6 @@ void main() async {
         await HomeWidgetService.init();
       } catch (e) {
         debugPrint('HomeWidget init failed: $e');
-      }
-
-      try {
-        await MidnightSyncService.init();
-      } catch (e) {
-        debugPrint('MidnightSync init failed: $e');
       }
 
       try {

@@ -9,7 +9,7 @@ import 'package:intl/intl.dart';
 
 class HomeWidgetService {
   static const String appGroupId = 'group.lifesync';
-  static const int maxPinned = 999; // increased limit
+  static const int maxPinned = 3; // matches 3 Android home widget slots
 
   static final NumberFormat _fmt =
       NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
@@ -251,7 +251,7 @@ class HomeWidgetService {
             dateStr = 'Jatuh tempo: ${dayFmt.format(item.dueDate)}';
             timeStr = item.isPaid
                 ? 'Lunas'
-                : 'Rp ${_fmt.format(item.amount.toInt())}';
+                : _fmt.format(item.amount.toInt());
             targetEpoch = item.dueDate.millisecondsSinceEpoch;
           } else if (item is ShoppingItem) {
             title = '[Belanja] ${item.name}';
@@ -259,7 +259,7 @@ class HomeWidgetService {
             timeStr = item.isChecked
                 ? 'Sudah Dibeli'
                 : (item.price > 0
-                    ? 'Rp ${_fmt.format(item.price.toInt())}'
+                    ? _fmt.format(item.price.toInt())
                     : 'Perlu Dibeli');
             targetEpoch = item.purchaseDate?.millisecondsSinceEpoch ?? 0;
           } else {

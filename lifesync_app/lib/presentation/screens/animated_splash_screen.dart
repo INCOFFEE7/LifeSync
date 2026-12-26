@@ -23,7 +23,7 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 750),
     );
 
     _logoScale = Tween<double>(begin: 0.84, end: 1.0).animate(
@@ -64,21 +64,26 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
 
     _controller.forward();
 
-    // Smooth transition to MainPage at 1550ms
-    Future.delayed(const Duration(milliseconds: 1550), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                const MainPage(),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            transitionDuration: const Duration(milliseconds: 300),
-          ),
-        );
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      final delayMs = reduceMotion ? 0 : 800;
+      Future.delayed(Duration(milliseconds: delayMs), () {
+        if (mounted) {
+          Navigator.of(context).pushReplacement(
+            PageRouteBuilder(
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  const MainPage(),
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
+                return FadeTransition(opacity: animation, child: child);
+              },
+              transitionDuration:
+                  Duration(milliseconds: reduceMotion ? 120 : 220),
+            ),
+          );
+        }
+      });
     });
   }
 
@@ -190,22 +195,26 @@ class _AnimatedSplashScreenState extends State<AnimatedSplashScreen>
                         borderRadius: BorderRadius.circular(1.5),
                       ),
                       alignment: Alignment.centerLeft,
-                      child: Container(
-                        width: 140 * _progressAnim.value,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF2563EB), Color(0xFF6366F1)],
-                          ),
-                          borderRadius: BorderRadius.circular(1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF2563EB)
-                                  .withValues(alpha: 0.4),
-                              blurRadius: 6,
-                              offset: const Offset(0, 1),
+                      child: Transform.scale(
+                        scaleX: _progressAnim.value.clamp(0.0, 1.0),
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          width: 140,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF2563EB), Color(0xFF6366F1)],
                             ),
-                          ],
+                            borderRadius: BorderRadius.circular(1.5),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF2563EB)
+                                    .withValues(alpha: 0.4),
+                                blurRadius: 6,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );

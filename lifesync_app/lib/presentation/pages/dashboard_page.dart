@@ -607,7 +607,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                       color: LsColors.mute(context),
                       fontWeight: FontWeight.w600)),
               Text(
-                  '${data.topTargets.length} ${AppTranslations.get(lang, 'target')}',
+                  '${data.totalTargetsCount} ${AppTranslations.get(lang, 'target')}',
                   style: TextStyle(
                       fontSize: 12,
                       color: LsColors.mute(context),
@@ -727,6 +727,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     DateTime selectedDate = item.purchaseDate ?? DateTime.now();
     final currencyFmt = NumberFormat('#,###', 'id_ID');
     final lang = ref.read(localeProvider).languageCode;
+    final priceController = TextEditingController(
+      text: enteredPrice > 0 ? currencyFmt.format(enteredPrice.toInt()) : '',
+    );
 
     await showModalBottomSheet(
       context: context,
@@ -854,11 +857,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     // Harga (Opsional - Kalkulator)
                     TextFormField(
                       readOnly: true,
-                      controller: TextEditingController(
-                        text: enteredPrice > 0
-                            ? currencyFmt.format(enteredPrice.toInt())
-                            : '',
-                      ),
+                      controller: priceController,
                       onTap: () async {
                         final val = await showCalculatorInputDialog(
                           context: ctx,
@@ -869,6 +868,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                         if (val != null) {
                           setModalState(() {
                             enteredPrice = val;
+                            priceController.text = enteredPrice > 0
+                                ? currencyFmt.format(enteredPrice.toInt())
+                                : '';
                           });
                         }
                       },
@@ -1008,6 +1010,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         );
       },
     );
+    purchasedByController.dispose();
+    locationController.dispose();
+    priceController.dispose();
   }
 
   Widget _buildShoppingListSection(AsyncValue<List<ShoppingItem>> shoppingAsync,
@@ -1057,6 +1062,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                   : LsColors.ink(context),
                             ),
                           ),
+                          if (item.category != null &&
+                              item.category!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            LsChip(item.category!.trim(),
+                                color: LsColors.brand),
+                          ],
                           _buildShoppingItemSecondaryDetails(
                               item, fmt, isDark, lang),
                         ],
@@ -1121,10 +1132,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             },
             borderRadius: BorderRadius.circular(10),
             child: Container(
-              padding: const EdgeInsets.all(7),
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: LsColors.paper(context),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: LsColors.line(context)),
               ),
               child: const Icon(Icons.cloud_upload_outlined,
@@ -1139,12 +1152,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const SettingsPage()));
             },
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             child: Container(
-              padding: const EdgeInsets.all(7),
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: LsColors.paper(context),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: LsColors.line(context)),
               ),
               child: const Icon(Icons.settings_outlined,
@@ -1328,11 +1343,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               final result = await HomeWidgetService.togglePinReminder(r.id);
               if (result == null) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content: Text(
-                            AppTranslations.get(lang, 'maksimal_3_pin_widget')),
-                        backgroundColor: Colors.orange),
+                  showLsToast(
+                    context,
+                    AppTranslations.get(lang, 'maksimal_3_pin_widget'),
+                    type: LsToastType.warning,
                   );
                 }
               } else {

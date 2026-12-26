@@ -36,9 +36,16 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
   DateTimeRange? _selectedDateRange;
   String _agendaFilterMode = 'upcoming'; // 'upcoming', 'completed', 'all'
   String _shoppingFilterMode = 'unbought'; // 'unbought', 'bought', 'all'
+  String _shoppingCategoryFilter = 'all';
   String _billFilterMode = 'all'; // 'all', 'unpaid', 'paid'
+  final TextEditingController _agendaSearchController = TextEditingController();
+  final TextEditingController _billSearchController = TextEditingController();
+  final TextEditingController _shoppingSearchController =
+      TextEditingController();
   String _agendaSearchQuery = '';
+  String _billSearchQuery = '';
   String _shoppingSearchQuery = '';
+  bool _pendingExpanded = true;
   bool _purchasedExpanded = false;
   Set<int> _pinnedReminderIds = {};
   Set<int> _pinnedBillIds = {};
@@ -76,11 +83,10 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     final result = await HomeWidgetService.togglePinReminder(id);
     if (result == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppTranslations.get(lang, 'maksimal_3_pin_widget')),
-            backgroundColor: Colors.orange,
-          ),
+        showLsToast(
+          context,
+          AppTranslations.get(lang, 'maksimal_3_pin_widget'),
+          type: LsToastType.warning,
         );
       }
     } else {
@@ -95,11 +101,10 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     final result = await HomeWidgetService.togglePinBill(id);
     if (result == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppTranslations.get(lang, 'maksimal_3_pin_widget')),
-            backgroundColor: Colors.orange,
-          ),
+        showLsToast(
+          context,
+          AppTranslations.get(lang, 'maksimal_3_pin_widget'),
+          type: LsToastType.warning,
         );
       }
     } else {
@@ -114,11 +119,10 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     final result = await HomeWidgetService.togglePinShopping(id);
     if (result == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppTranslations.get(lang, 'maksimal_3_pin_widget')),
-            backgroundColor: Colors.orange,
-          ),
+        showLsToast(
+          context,
+          AppTranslations.get(lang, 'maksimal_3_pin_widget'),
+          type: LsToastType.warning,
         );
       }
     } else {
@@ -148,6 +152,9 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
   @override
   void dispose() {
     _tabController.dispose();
+    _agendaSearchController.dispose();
+    _billSearchController.dispose();
+    _shoppingSearchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -164,9 +171,15 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     final purchasedByController =
         TextEditingController(text: item.purchasedBy ?? '');
     final locationController = TextEditingController(text: item.location ?? '');
-    double enteredPrice = item.price;
+    double enteredPrice =
+        (item.realizationPrice != null && item.realizationPrice! > 0)
+            ? item.realizationPrice!
+            : item.price;
     DateTime selectedDate = item.purchaseDate ?? DateTime.now();
     final currencyFmt = NumberFormat('#,###', 'id_ID');
+    final priceController = TextEditingController(
+      text: enteredPrice > 0 ? currencyFmt.format(enteredPrice.toInt()) : '',
+    );
 
     await showModalBottomSheet(
       context: context,
@@ -281,26 +294,28 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                     const SizedBox(height: 12),
                     TextFormField(
                       readOnly: true,
-                      controller: TextEditingController(
-                        text: enteredPrice > 0
-                            ? currencyFmt.format(enteredPrice.toInt())
-                            : '',
-                      ),
+                      controller: priceController,
                       onTap: () async {
                         final val = await showCalculatorInputDialog(
                           context: ctx,
-                          title: AppTranslations.get(
-                              lang, 'input_harga_pembelian'),
+                          title: lang == 'en'
+                              ? 'Input Actual Price'
+                              : 'Input Harga Realisasi',
                           initialValue: enteredPrice,
                         );
                         if (val != null) {
                           setModalState(() {
                             enteredPrice = val;
+                            priceController.text = enteredPrice > 0
+                                ? currencyFmt.format(enteredPrice.toInt())
+                                : '';
                           });
                         }
                       },
                       decoration: InputDecoration(
-                        labelText: AppTranslations.get(lang, 'harga_pembelian'),
+                        labelText: lang == 'en'
+                            ? 'Actual Price (Realization)'
+                            : 'Harga Realisasi (Rp)',
                         prefixText: 'Rp ',
                         suffixIcon: const Icon(Icons.calculate,
                             color: Color(0xFF10B981)),
@@ -388,7 +403,8 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                             onPressed: () async {
                               item.isChecked = true;
                               item.purchaseDate = selectedDate;
-                              item.price = enteredPrice;
+                              item.realizationPrice =
+                                  enteredPrice > 0 ? enteredPrice : null;
                               item.purchasedBy =
                                   purchasedByController.text.trim().isEmpty
                                       ? null
@@ -426,6 +442,9 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
         );
       },
     );
+    purchasedByController.dispose();
+    locationController.dispose();
+    priceController.dispose();
   }
 
   String _formatReminderTime(Reminder r) {
@@ -673,102 +692,112 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                       const SizedBox(height: 16),
                     ],
 
+                    if (!isCompleted) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: LsColors.income,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            elevation: 0,
+                          ),
+                          onPressed: () async {
+                            r.status = ReminderStatus.completed;
+                            r.completedAt = DateTime.now();
+                            r.updatedAt = DateTime.now();
+                            await ref
+                                .read(reminderRepositoryProvider)
+                                .saveReminder(r);
+                            if (_pinnedReminderIds.contains(r.id)) {
+                              final updatedPins =
+                                  await HomeWidgetService.togglePinReminder(
+                                      r.id);
+                              if (updatedPins != null && mounted) {
+                                setState(() =>
+                                    _pinnedReminderIds = updatedPins.toSet());
+                              }
+                            }
+                            ref.invalidate(remindersStreamProvider);
+                            ref.invalidate(dashboardDataProvider);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              showLsToast(
+                                context,
+                                'Agenda "${r.title}" berhasil diselesaikan!',
+                                type: LsToastType.success,
+                              );
+                            }
+                          },
+                          icon:
+                              const Icon(Icons.check_circle_rounded, size: 20),
+                          label: Text(
+                            AppTranslations.get(lang, 'agenda_selesai'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: LsColors.amber,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            elevation: 0,
+                          ),
+                          onPressed: () async {
+                            r.status = ReminderStatus.pending;
+                            r.completedAt = null;
+                            r.updatedAt = DateTime.now();
+                            await ref
+                                .read(reminderRepositoryProvider)
+                                .saveReminder(r);
+                            if (_pinnedReminderIds.contains(r.id)) {
+                              final updatedPins =
+                                  await HomeWidgetService.togglePinReminder(
+                                      r.id);
+                              if (updatedPins != null && mounted) {
+                                setState(() =>
+                                    _pinnedReminderIds = updatedPins.toSet());
+                              }
+                            }
+                            ref.invalidate(remindersStreamProvider);
+                            ref.invalidate(dashboardDataProvider);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              showLsToast(
+                                context,
+                                lang == 'en'
+                                    ? 'Schedule "${r.title}" status reverted to pending.'
+                                    : 'Status agenda "${r.title}" dikembalikan menjadi Belum Selesai.',
+                                type: LsToastType.warning,
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.undo_rounded, size: 20),
+                          label: Text(
+                            AppTranslations.get(lang, 'kembalikan_berjalan'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Row(
                       children: [
-                        if (!isCompleted && r.isRange) ...[
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF10B981),
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                                elevation: 0,
-                              ),
-                              onPressed: () async {
-                                r.status = ReminderStatus.completed;
-                                r.completedAt = DateTime.now();
-                                r.updatedAt = DateTime.now();
-                                await ref
-                                    .read(reminderRepositoryProvider)
-                                    .saveReminder(r);
-                                ref.invalidate(dashboardDataProvider);
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          const Icon(Icons.check_circle_rounded,
-                                              color: Colors.white, size: 20),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                              child: Text(
-                                                  'Agenda "${r.title}" berhasil diselesaikan!')),
-                                        ],
-                                      ),
-                                      backgroundColor: const Color(0xFF10B981),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14)),
-                                    ),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.check_circle_outline,
-                                  size: 18),
-                              label: Text(
-                                  AppTranslations.get(lang, 'agenda_selesai'),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold)),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                        ] else if (isCompleted) ...[
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12)),
-                                side: const BorderSide(color: LsColors.amber),
-                              ),
-                              onPressed: () async {
-                                r.status = ReminderStatus.pending;
-                                r.completedAt = null;
-                                r.updatedAt = DateTime.now();
-                                await ref
-                                    .read(reminderRepositoryProvider)
-                                    .saveReminder(r);
-                                ref.invalidate(dashboardDataProvider);
-                                if (ctx.mounted) Navigator.pop(ctx);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(lang == 'en'
-                                          ? 'Schedule "${r.title}" status reverted to pending.'
-                                          : 'Status agenda "${r.title}" dikembalikan menjadi Belum Selesai.'),
-                                      backgroundColor: LsColors.amber,
-                                    ),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.undo_rounded,
-                                  size: 18, color: LsColors.amber),
-                              label: Text(
-                                  AppTranslations.get(
-                                      lang, 'kembalikan_berjalan'),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: LsColors.amber)),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
@@ -1171,13 +1200,12 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
         await ref.read(billRepositoryProvider).saveBill(bill);
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(lang == 'en'
-                  ? 'Bill "${bill.name}" marked as paid!'
-                  : 'Tagihan "${bill.name}" berhasil dibayar!'),
-              backgroundColor: Colors.green,
-            ),
+          showLsToast(
+            context,
+            lang == 'en'
+                ? 'Bill "${bill.name}" marked as paid!'
+                : 'Tagihan "${bill.name}" berhasil dibayar!',
+            type: LsToastType.success,
           );
         }
       }
@@ -1204,13 +1232,12 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
         await ref.read(billRepositoryProvider).saveBill(bill);
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(lang == 'en'
-                  ? 'Bill "${bill.name}" reverted to Unpaid.'
-                  : 'Status tagihan "${bill.name}" dikembalikan ke Belum Dibayar.'),
-              backgroundColor: Colors.orange,
-            ),
+          showLsToast(
+            context,
+            lang == 'en'
+                ? 'Bill "${bill.name}" reverted to Unpaid.'
+                : 'Status tagihan "${bill.name}" dikembalikan ke Belum Dibayar.',
+            type: LsToastType.warning,
           );
         }
       }
@@ -1853,37 +1880,65 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
   Widget _buildAgendaTab(AsyncValue<List<Reminder>> remindersAsync) {
     return Column(
       children: [
-        _filterHeader(extraAction: _buildAgendaFilterIcon()),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: TextField(
-            onChanged: (val) => setState(() => _agendaSearchQuery = val.trim()),
-            decoration: InputDecoration(
-              hintText: AppTranslations.get(
-                  ref.watch(localeProvider).languageCode, 'cari_agenda'),
-              hintStyle: TextStyle(fontSize: 13, color: LsColors.mute(context)),
-              prefixIcon:
-                  const Icon(Icons.search, size: 20, color: LsColors.brand),
-              suffixIcon: _agendaSearchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () => setState(() => _agendaSearchQuery = ''),
-                    )
-                  : null,
-              isDense: true,
-              filled: true,
-              fillColor: LsColors.surface(context),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: LsColors.line(context)),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _agendaSearchController,
+                  onChanged: (val) =>
+                      setState(() => _agendaSearchQuery = val.trim()),
+                  decoration: InputDecoration(
+                    hintText: AppTranslations.get(
+                        ref.watch(localeProvider).languageCode, 'cari_agenda'),
+                    hintStyle:
+                        TextStyle(fontSize: 13, color: LsColors.mute(context)),
+                    prefixIcon: const Icon(Icons.search,
+                        size: 20, color: LsColors.brand),
+                    suffixIcon: _agendaSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _agendaSearchController.clear();
+                              FocusScope.of(context).unfocus();
+                              setState(() => _agendaSearchQuery = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                    filled: true,
+                    fillColor: LsColors.surface(context),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: LsColors.line(context)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: LsColors.line(context)),
+                    ),
+                  ),
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: LsColors.line(context)),
-              ),
-            ),
+              const SizedBox(width: 8),
+              _buildAgendaFilterIcon(),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: LsHintCard(
+            title: lang == 'en' ? 'Agenda Guide' : 'Panduan Agenda',
+            lines: [
+              lang == 'en'
+                  ? '• Sorted by priority: HIGH → MEDIUM → LOW, then nearest time.'
+                  : '• Urutan otomatis: HIGH → MEDIUM → LOW, lalu waktu terdekat.',
+              lang == 'en'
+                  ? '• Tap an agenda to mark Completed or revert to Pending.'
+                  : '• Ketuk agenda untuk menandai Selesai atau mengembalikan ke Aktif.',
+            ],
           ),
         ),
         Expanded(
@@ -1891,8 +1946,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
             data: (reminders) {
               final activeReminders =
                   reminders.where((r) => !r.deleted).toList();
-              final periodFiltered = activeReminders.where((r) {
-                if (!_matchesPeriod(r.targetDateTime)) return false;
+              final searched = activeReminders.where((r) {
                 if (_agendaSearchQuery.isNotEmpty) {
                   final q = _agendaSearchQuery.toLowerCase();
                   final matchTitle = r.title.toLowerCase().contains(q);
@@ -1903,7 +1957,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                 return true;
               }).toList();
 
-              final filtered = periodFiltered.where((r) {
+              final filtered = searched.where((r) {
                 if (_agendaFilterMode == 'upcoming') {
                   return r.realtimeStatus != 'Selesai';
                 } else if (_agendaFilterMode == 'completed') {
@@ -1928,23 +1982,45 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
       return _emptyState(Icons.event_note_outlined, 'Belum ada agenda.');
     }
 
+    final ongoing = items.where((r) => r.realtimeStatus != 'Selesai').toList()
+      ..sort((a, b) {
+        final prioDiff = b.priority.index.compareTo(a.priority.index);
+        if (prioDiff != 0) return prioDiff;
+        return a.targetDateTime.compareTo(b.targetDateTime);
+      });
+    final completed = items.where((r) => r.realtimeStatus == 'Selesai').toList()
+      ..sort((a, b) {
+        final at = a.completedAt ?? a.targetDateTime;
+        final bt = b.completedAt ?? b.targetDateTime;
+        return bt.compareTo(at);
+      });
+
     final entries = <Object>[];
-    DateTime? lastDay;
-    for (final r in items) {
-      final d = DateTime(
-          r.targetDateTime.year, r.targetDateTime.month, r.targetDateTime.day);
-      if (lastDay == null || d != lastDay) {
-        entries.add(d);
-        lastDay = d;
-      }
-      entries.add(r);
-    }
     final perDay = <DateTime, int>{};
-    for (final r in items) {
-      final d = DateTime(
-          r.targetDateTime.year, r.targetDateTime.month, r.targetDateTime.day);
-      perDay[d] = (perDay[d] ?? 0) + 1;
+    void appendGrouped(List<Reminder> list, String sectionHeader) {
+      if (list.isEmpty) return;
+      entries.add(sectionHeader);
+      DateTime? lastDay;
+      for (final r in list) {
+        final d = DateTime(r.targetDateTime.year, r.targetDateTime.month,
+            r.targetDateTime.day);
+        if (lastDay == null || d != lastDay) {
+          entries.add(d);
+          lastDay = d;
+        }
+        entries.add(r);
+        perDay[d] = (perDay[d] ?? 0) + 1;
+      }
     }
+
+    if (ongoing.isNotEmpty) {
+      entries.add('__section_ongoing__:${ongoing.length}');
+      entries.addAll(ongoing);
+    }
+    if (completed.isNotEmpty) {
+      appendGrouped(completed, '__section_completed__:${completed.length}');
+    }
+
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -1953,6 +2029,35 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final e = entries[index];
+        if (e is String && e.startsWith('__section_')) {
+          final isOngoing = e.startsWith('__section_ongoing__:');
+          final count = e.split(':').last;
+          final color = isOngoing ? LsColors.brand : LsColors.income;
+          return Padding(
+            padding: EdgeInsets.only(top: index == 0 ? 4 : 18, bottom: 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isOngoing ? 'Aktif / Mendatang ($count)' : 'Selesai ($count)',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         if (e is DateTime) {
           final isToday = e == today;
           return Padding(
@@ -2006,13 +2111,12 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     await repo.copyBillToMonth(bill, nextMonthKey, nextDueDate);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(lang == 'en'
-              ? 'Bill "${bill.name}" copied to ${DateFormat('MMMM yyyy', dateLocale).format(nextMonthDate)}'
-              : 'Tagihan "${bill.name}" berhasil disalin ke ${DateFormat('MMMM yyyy', dateLocale).format(nextMonthDate)}'),
-          backgroundColor: Colors.green,
-        ),
+      showLsToast(
+        context,
+        lang == 'en'
+            ? 'Bill "${bill.name}" copied to ${DateFormat('MMMM yyyy', dateLocale).format(nextMonthDate)}'
+            : 'Tagihan "${bill.name}" berhasil disalin ke ${DateFormat('MMMM yyyy', dateLocale).format(nextMonthDate)}',
+        type: LsToastType.success,
       );
     }
   }
@@ -2047,25 +2151,23 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     if (scope == LsBillDeleteScope.thisMonthOnly) {
       await repo.deleteBillThisMonthOnly(bill);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(lang == 'en'
-                ? 'Bill "${bill.name}" deleted for $monthLabel only.'
-                : 'Tagihan "${bill.name}" dihapus untuk bulan $monthLabel saja.'),
-            backgroundColor: LsColors.amber,
-          ),
+        showLsToast(
+          context,
+          lang == 'en'
+              ? 'Bill "${bill.name}" deleted for $monthLabel only.'
+              : 'Tagihan "${bill.name}" dihapus untuk bulan $monthLabel saja.',
+          type: LsToastType.warning,
         );
       }
     } else if (scope == LsBillDeleteScope.thisAndFutureMonths) {
       await repo.deleteBillThisAndFutureMonths(bill);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(lang == 'en'
-                ? 'Bill "${bill.name}" deleted for $monthLabel and future months.'
-                : 'Tagihan "${bill.name}" dihapus untuk $monthLabel dan bulan-bulan berikutnya.'),
-            backgroundColor: LsColors.expense,
-          ),
+        showLsToast(
+          context,
+          lang == 'en'
+              ? 'Bill "${bill.name}" deleted for $monthLabel and future months.'
+              : 'Tagihan "${bill.name}" dihapus untuk $monthLabel dan bulan-bulan berikutnya.',
+          type: LsToastType.error,
         );
       }
     }
@@ -2108,24 +2210,101 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     return Column(
       children: [
         _filterHeader(extraAction: _buildBillFilterIcon()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: TextField(
+            controller: _billSearchController,
+            onChanged: (val) => setState(() => _billSearchQuery = val.trim()),
+            decoration: InputDecoration(
+              hintText: lang == 'en' ? 'Search bills...' : 'Cari tagihan...',
+              hintStyle: TextStyle(fontSize: 13, color: LsColors.mute(context)),
+              prefixIcon:
+                  const Icon(Icons.search, size: 20, color: LsColors.brand),
+              suffixIcon: _billSearchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () {
+                        _billSearchController.clear();
+                        FocusScope.of(context).unfocus();
+                        setState(() => _billSearchQuery = '');
+                      },
+                    )
+                  : null,
+              isDense: true,
+              filled: true,
+              fillColor: LsColors.surface(context),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: LsColors.line(context)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: LsColors.line(context)),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: LsHintCard(
+            title: lang == 'en'
+                ? 'Bills & Receivables'
+                : 'Panduan Tagihan & Piutang',
+            lines: [
+              lang == 'en'
+                  ? '• Unpaid items stay on top (red), paid items move below (green).'
+                  : '• Belum Lunas selalu di atas (merah), Sudah Lunas di bawah (hijau).',
+              lang == 'en'
+                  ? '• Tap any card to record payment. Receivables stay separate from Finance.'
+                  : '• Ketuk kartu untuk catat pembayaran. Piutang tidak masuk ke catatan keuangan utama.',
+            ],
+          ),
+        ),
         Expanded(
           child: billsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (err, _) => Center(child: Text('Error: $err')),
             data: (bills) {
-              final periodFiltered = bills
-                  .where((b) => !b.deleted && _matchesPeriod(b.dueDate))
-                  .toList();
+              final periodFiltered = bills.where((b) {
+                if (b.deleted || !_matchesPeriod(b.dueDate)) return false;
+                if (_billSearchQuery.isNotEmpty) {
+                  final q = _billSearchQuery.toLowerCase();
+                  final matchName = b.name.toLowerCase().contains(q);
+                  final matchNotes = (b.notes ?? '').toLowerCase().contains(q);
+                  final matchPaidBy =
+                      (b.paidBy ?? '').toLowerCase().contains(q);
+                  final matchRecvBy =
+                      (b.receivedBy ?? '').toLowerCase().contains(q);
+                  if (!matchName &&
+                      !matchNotes &&
+                      !matchPaidBy &&
+                      !matchRecvBy) {
+                    return false;
+                  }
+                }
+                return true;
+              }).toList();
               final displayBills = periodFiltered.where((b) {
                 if (_billFilterMode == 'unpaid') return !b.isPaid;
                 if (_billFilterMode == 'paid') return b.isPaid;
                 return true;
-              }).toList();
+              }).toList()
+                ..sort((a, b) {
+                  if (a.isPaid != b.isPaid) {
+                    return a.isPaid ? 1 : -1;
+                  }
+                  return a.dueDate.compareTo(b.dueDate);
+                });
 
               if (displayBills.isEmpty) {
                 return _emptyState(
                     Icons.receipt_long_outlined, 'Belum ada data tagihan.');
               }
+
+              final unpaidBills = displayBills.where((b) => !b.isPaid).toList();
+              final paidBills = displayBills.where((b) => b.isPaid).toList();
 
               double totalPlan = 0, totalReal = 0, totalRemaining = 0;
               int paid = 0;
@@ -2211,9 +2390,66 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const LsSectionHeader(title: 'Daftar Tagihan'),
-                  const SizedBox(height: 12),
-                  for (final bill in displayBills) _buildBillCard(bill, fmt),
+                  if (unpaidBills.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(
+                            color: LsColors.expense,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            lang == 'en'
+                                ? 'Unpaid (${unpaidBills.length})'
+                                : 'Belum Lunas (${unpaidBills.length})',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: LsColors.expense,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    for (final bill in unpaidBills) _buildBillCard(bill, fmt),
+                  ],
+                  if (unpaidBills.isNotEmpty && paidBills.isNotEmpty)
+                    const SizedBox(height: 14),
+                  if (paidBills.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: const BoxDecoration(
+                            color: LsColors.income,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            lang == 'en'
+                                ? 'Paid (${paidBills.length})'
+                                : 'Sudah Lunas (${paidBills.length})',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: LsColors.income,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    for (final bill in paidBills) _buildBillCard(bill, fmt),
+                  ],
                 ],
               );
             },
@@ -2274,7 +2510,9 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
         statusColor = LsColors.income;
       }
     } else {
-      statusText = 'Sisa Tagihan: Rp ${fmt.format(remaining.toInt())}';
+      statusText = realization > 0
+          ? 'Sisa Tagihan: Rp ${fmt.format(remaining.toInt())}'
+          : (lang == 'en' ? 'Unpaid' : 'Belum Lunas');
       statusColor = LsColors.expense;
     }
     final accent = bill.isPaid ? LsColors.income : LsColors.expense;
@@ -2324,10 +2562,24 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    'Jatuh tempo: ${DateFormat('dd MMM yyyy').format(bill.dueDate)}',
-                    style: TextStyle(
-                        fontSize: 11.5, color: LsColors.mute(context)),
+                  Row(
+                    children: [
+                      LsChip(
+                        bill.billType == 'receivable' ? 'Piutang' : 'Tagihan',
+                        color: bill.billType == 'receivable'
+                            ? LsColors.violet
+                            : LsColors.brand,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Jatuh tempo: ${DateFormat('dd MMM yyyy').format(bill.dueDate)}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11.5, color: LsColors.mute(context)),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(statusText,
@@ -2429,56 +2681,151 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
             label: 'Semua Belanja',
             icon: Icons.shopping_bag_outlined),
       ],
-      onSelected: (val) => setState(() => _shoppingFilterMode = val),
+      onSelected: (val) => setState(() {
+        _shoppingFilterMode = val;
+        if (val == 'bought') {
+          _purchasedExpanded = true;
+        }
+      }),
+    );
+  }
+
+  Widget _buildShoppingCategoryFilterIcon(List<ShoppingItem> allItems) {
+    final savedCategories = ref.watch(shoppingCategoriesProvider);
+    final categorySet = <String>{...savedCategories};
+    for (final item in allItems) {
+      final c = item.category?.trim();
+      if (c != null && c.isNotEmpty) categorySet.add(c);
+    }
+    final categories = categorySet.toList();
+    final counts = <String, int>{};
+    for (final item in allItems) {
+      if (item.deleted) continue;
+      final c = item.category?.trim();
+      if (c != null && c.isNotEmpty) {
+        counts[c] = (counts[c] ?? 0) + 1;
+      }
+    }
+    final activeCategory = _shoppingCategoryFilter != 'all' &&
+            !categorySet.contains(_shoppingCategoryFilter)
+        ? 'all'
+        : _shoppingCategoryFilter;
+
+    return _buildIconFilterButton<String>(
+      value: activeCategory,
+      icon: Icons.category_outlined,
+      color: activeCategory == 'all' ? LsColors.mute(context) : LsColors.brand,
+      isHighlighted: activeCategory != 'all',
+      tooltip: 'Filter Kategori',
+      options: [
+        LsDropdownOption(
+          value: 'all',
+          label: 'Semua Kategori (${allItems.where((i) => !i.deleted).length})',
+          icon: Icons.all_inclusive_rounded,
+        ),
+        for (final cat in categories)
+          LsDropdownOption(
+            value: cat,
+            label: '$cat (${counts[cat] ?? 0})',
+            icon: Icons.label_outline_rounded,
+          ),
+        const LsDropdownOption(
+          value: '__manage__',
+          label: 'Kelola Kategori...',
+          icon: Icons.tune_rounded,
+        ),
+      ],
+      onSelected: (val) {
+        if (val == '__manage__') {
+          showManageShoppingCategoriesSheet(context);
+          return;
+        }
+        setState(() => _shoppingCategoryFilter = val);
+      },
     );
   }
 
   Widget _buildShoppingTab(
       AsyncValue<List<ShoppingItem>> shoppingAsync, NumberFormat fmt) {
+    final allShoppingItems = (shoppingAsync.valueOrNull ?? const [])
+        .where((i) => !i.deleted)
+        .toList();
     return Column(
       children: [
-        _filterHeader(extraAction: _buildShoppingFilterIcon()),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: TextField(
-            onChanged: (val) =>
-                setState(() => _shoppingSearchQuery = val.trim()),
-            decoration: InputDecoration(
-              hintText: AppTranslations.get(
-                  ref.watch(localeProvider).languageCode, 'cari_belanja'),
-              hintStyle: TextStyle(fontSize: 13, color: LsColors.mute(context)),
-              prefixIcon:
-                  const Icon(Icons.search, size: 20, color: LsColors.brand),
-              suffixIcon: _shoppingSearchQuery.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () =>
-                          setState(() => _shoppingSearchQuery = ''),
-                    )
-                  : null,
-              isDense: true,
-              filled: true,
-              fillColor: LsColors.surface(context),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: LsColors.line(context)),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _shoppingSearchController,
+                  onChanged: (val) =>
+                      setState(() => _shoppingSearchQuery = val.trim()),
+                  decoration: InputDecoration(
+                    hintText: AppTranslations.get(
+                        ref.watch(localeProvider).languageCode, 'cari_belanja'),
+                    hintStyle:
+                        TextStyle(fontSize: 13, color: LsColors.mute(context)),
+                    prefixIcon: const Icon(Icons.search,
+                        size: 20, color: LsColors.brand),
+                    suffixIcon: _shoppingSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            onPressed: () {
+                              _shoppingSearchController.clear();
+                              FocusScope.of(context).unfocus();
+                              setState(() => _shoppingSearchQuery = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                    filled: true,
+                    fillColor: LsColors.surface(context),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: LsColors.line(context)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: LsColors.line(context)),
+                    ),
+                  ),
+                ),
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: LsColors.line(context)),
-              ),
-            ),
+              const SizedBox(width: 8),
+              _buildShoppingCategoryFilterIcon(allShoppingItems),
+              const SizedBox(width: 6),
+              _buildShoppingFilterIcon(),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: LsHintCard(
+            title: lang == 'en' ? 'Shopping Guide' : 'Panduan Daftar Belanja',
+            lines: [
+              lang == 'en'
+                  ? '• Check an item to record its actual price without overwriting the estimate.'
+                  : '• Centang barang untuk mencatat Harga Realisasi tanpa menimpa Estimasi.',
+              lang == 'en'
+                  ? '• Use top-right icons to filter by category/status or manage categories.'
+                  : '• Gunakan ikon kanan atas untuk filter kategori/status & Kelola Kategori.',
+            ],
           ),
         ),
         Expanded(
           child: shoppingAsync.when(
             data: (items) {
               final activeItems = items.where((i) => !i.deleted).toList();
-              final periodFiltered = activeItems.where((item) {
-                if (item.purchaseDate != null &&
-                    !_matchesPeriod(item.purchaseDate!)) return false;
+              final searched = activeItems.where((item) {
+                if (_shoppingCategoryFilter != 'all') {
+                  final cat = (item.category ?? '').trim().toLowerCase();
+                  if (cat != _shoppingCategoryFilter.trim().toLowerCase()) {
+                    return false;
+                  }
+                }
                 if (_shoppingSearchQuery.isNotEmpty) {
                   final q = _shoppingSearchQuery.toLowerCase();
                   final matchName = item.name.toLowerCase().contains(q);
@@ -2491,7 +2838,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                 return true;
               }).toList();
 
-              final filtered = periodFiltered.where((i) {
+              final filtered = searched.where((i) {
                 if (_shoppingFilterMode == 'unbought') return !i.isChecked;
                 if (_shoppingFilterMode == 'bought') return i.isChecked;
                 return true;
@@ -2505,109 +2852,106 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
               final pending = filtered.where((i) => !i.isChecked).toList();
               final bought = filtered.where((i) => i.isChecked).toList();
 
-              // Group by Kategori Kebutuhan
-              final byCategory = <String, List<ShoppingItem>>{};
-              for (final i in pending) {
-                final cat =
-                    (i.category != null && i.category!.trim().isNotEmpty)
-                        ? i.category!.trim()
-                        : 'Lainnya';
-                byCategory.putIfAbsent(cat, () => []).add(i);
+              Widget buildSectionHeader({
+                required String title,
+                required int count,
+                required Color color,
+                required IconData icon,
+                required bool expanded,
+                required VoidCallback onToggle,
+              }) {
+                return LsCard(
+                  onTap: onToggle,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon, size: 18, color: color),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: LsColors.ink(context),
+                          ),
+                        ),
+                      ),
+                      LsChip(
+                        '$count ${AppTranslations.get(lang, 'barang_unit')}',
+                        color: color,
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: LsColors.mute(context),
+                      ),
+                    ],
+                  ),
+                );
               }
 
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                children: [
-                  // Header Counter Belum Dibeli
-                  if (pending.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                  color: LsColors.amber,
-                                  shape: BoxShape.circle)),
-                          const SizedBox(width: 8),
-                          Text(
-                              '${AppTranslations.get(lang, 'belum_dibeli_count')} (${pending.length} ${AppTranslations.get(lang, 'barang_unit')})',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: LsColors.amber)),
-                        ],
-                      ),
-                    ),
-
-                  for (final entry in byCategory.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8, top: 4),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.category_outlined,
-                              size: 16, color: LsColors.brand),
-                          const SizedBox(width: 6),
-                          Expanded(child: LsEyebrow(entry.key)),
-                          LsChip(
-                              '${entry.value.length} ${AppTranslations.get(lang, 'barang_unit')}',
-                              color: LsColors.brand),
-                        ],
-                      ),
-                    ),
-                    for (final item in entry.value)
-                      _buildShoppingRow(item, fmt),
-                    const SizedBox(height: 8),
+              // Mode filter spesifik (Belum Dibeli / Sudah Dibeli): langsung flat list tanpa header bertumpuk
+              if (_shoppingFilterMode == 'unbought') {
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                  children: [
+                    for (final item in pending) _buildShoppingRow(item, fmt),
                   ],
-                  if (pending.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                          child: Text(
-                              AppTranslations.get(
-                                  lang, 'semua_barang_sudah_dibeli'),
-                              style: TextStyle(
-                                  color: LsColors.mute(context),
-                                  fontWeight: FontWeight.w600))),
+                );
+              }
+              if (_shoppingFilterMode == 'bought') {
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                  children: [
+                    for (final item in bought) _buildShoppingRow(item, fmt),
+                  ],
+                );
+              }
+
+              // Mode 'Semua Belanja': dua seksi simetris yang sama-sama collapsible
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                children: [
+                  if (pending.isNotEmpty) ...[
+                    buildSectionHeader(
+                      title: AppTranslations.get(lang, 'belum_dibeli_count'),
+                      count: pending.length,
+                      color: LsColors.amber,
+                      icon: Icons.shopping_cart_outlined,
+                      expanded: _pendingExpanded,
+                      onToggle: () =>
+                          setState(() => _pendingExpanded = !_pendingExpanded),
                     ),
+                    if (_pendingExpanded) ...[
+                      const SizedBox(height: 10),
+                      for (final item in pending) _buildShoppingRow(item, fmt),
+                    ],
+                  ],
+                  if (pending.isNotEmpty && bought.isNotEmpty)
+                    const SizedBox(height: 10),
                   if (bought.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    LsCard(
-                      onTap: () => setState(
+                    buildSectionHeader(
+                      title: lang == 'en'
+                          ? 'Purchased Items'
+                          : 'Barang Sudah Dibeli',
+                      count: bought.length,
+                      color: LsColors.income,
+                      icon: Icons.check_rounded,
+                      expanded: _purchasedExpanded,
+                      onToggle: () => setState(
                           () => _purchasedExpanded = !_purchasedExpanded),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                                color: LsColors.income.withValues(alpha: 0.14),
-                                shape: BoxShape.circle),
-                            child: const Icon(Icons.check_rounded,
-                                size: 18, color: LsColors.income),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                                'Barang Sudah Dibeli (${bought.length} barang)',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                    color: LsColors.ink(context))),
-                          ),
-                          LsChip('${bought.length} barang',
-                              color: LsColors.income),
-                          const SizedBox(width: 6),
-                          Icon(
-                              _purchasedExpanded
-                                  ? Icons.expand_less_rounded
-                                  : Icons.expand_more_rounded,
-                              color: LsColors.mute(context)),
-                        ],
-                      ),
                     ),
                     if (_purchasedExpanded) ...[
                       const SizedBox(height: 10),
@@ -2633,10 +2977,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
         padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
         onTap: () {
           if (item.isChecked) {
-            Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => CreateShoppingPage(existingItem: item)));
+            showCreateShoppingSheet(context, existingItem: item);
           } else {
             _showShoppingCheckoffDialog(item);
           }
@@ -2672,13 +3013,12 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                         color: item.isChecked ? mute : LsColors.ink(context),
                       ),
                     ),
-                    if (item.category != null && item.category!.isNotEmpty)
-                      Text(
-                          '${AppTranslations.get(lang, 'kategori_titik')} ${item.category}',
-                          style: const TextStyle(
-                              fontSize: 11,
-                              color: LsColors.brand,
-                              fontWeight: FontWeight.bold)),
+                    if (item.category != null &&
+                        item.category!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      LsChip(item.category!.trim(), color: LsColors.brand),
+                      const SizedBox(height: 2),
+                    ],
                     if (item.notes != null && item.notes!.isNotEmpty)
                       Text(
                           '${AppTranslations.get(lang, 'catatan_titik')} ${item.notes}',
@@ -2708,7 +3048,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                         item.realizationPrice != null &&
                         item.realizationPrice! > 0)
                       Text(
-                          '${AppTranslations.get(lang, 'estimasi_titik')} Rp ${fmt.format(item.price.toInt())} • ${AppTranslations.get(lang, 'realisasi_titik')} Rp ${fmt.format(item.realizationPrice!.toInt())}',
+                          '${AppTranslations.get(lang, 'estimasi_titik')} Rp ${fmt.format(item.price.toInt())}\n${AppTranslations.get(lang, 'realisasi_titik')} Rp ${fmt.format(item.realizationPrice!.toInt())}',
                           style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -2738,57 +3078,58 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                 _pinnedShoppingIds.contains(item.id)
                     ? Icons.push_pin
                     : Icons.push_pin_outlined,
-                size: 18,
+                size: 19,
                 color: _pinnedShoppingIds.contains(item.id)
                     ? LsColors.amber
                     : mute,
               ),
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
               tooltip: _pinnedShoppingIds.contains(item.id)
                   ? 'Lepas Pin Widget'
                   : 'Pin ke Widget',
               onPressed: () => _togglePinShopping(item.id),
             ),
-            IconButton(
-              icon: Icon(Icons.edit_outlined, size: 18, color: mute),
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
-              onPressed: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) =>
-                            CreateShoppingPage(existingItem: item)));
-              },
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline,
-                  size: 18, color: LsColors.expense),
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
-              onPressed: () async {
-                final confirm = await showLsConfirmDialog(
-                  context: context,
-                  title:
-                      AppTranslations.get(lang, 'hapus_barang_belanja_tanya'),
-                  message: lang == 'en'
-                      ? 'Are you sure you want to delete "${item.name}" from shopping list?'
-                      : 'Apakah Anda yakin ingin menghapus "${item.name}" dari daftar belanja?',
-                  confirmLabel: AppTranslations.get(lang, 'hapus'),
-                  cancelLabel: AppTranslations.get(lang, 'batal'),
+            LsPopupMenuButton<String>(
+              tooltip: 'Menu Belanja',
+              options: [
+                LsPopupMenuOption<String>(
+                  value: 'edit',
+                  label: lang == 'en' ? 'Edit Item' : 'Edit Barang',
+                  icon: Icons.edit_outlined,
+                ),
+                LsPopupMenuOption<String>(
+                  value: 'delete',
+                  label: lang == 'en' ? 'Delete Item' : 'Hapus Barang',
+                  icon: Icons.delete_outline_rounded,
                   isDanger: true,
-                );
-                if (confirm != true) return;
+                ),
+              ],
+              onSelected: (val) async {
+                if (val == 'edit') {
+                  showCreateShoppingSheet(context, existingItem: item);
+                } else if (val == 'delete') {
+                  final confirm = await showLsConfirmDialog(
+                    context: context,
+                    title:
+                        AppTranslations.get(lang, 'hapus_barang_belanja_tanya'),
+                    message: lang == 'en'
+                        ? 'Are you sure you want to delete "${item.name}" from shopping list?'
+                        : 'Apakah Anda yakin ingin menghapus "${item.name}" dari daftar belanja?',
+                    confirmLabel: AppTranslations.get(lang, 'hapus'),
+                    cancelLabel: AppTranslations.get(lang, 'batal'),
+                    isDanger: true,
+                  );
+                  if (confirm != true) return;
 
-                final dbService = ref.read(databaseServiceProvider);
-                if (!kIsWeb) {
-                  await dbService.db.writeTxn(() async {
-                    item.deleted = true;
-                    item.updatedAt = DateTime.now();
-                    await dbService.db.shoppingItems.put(item);
-                  });
-                  ref.invalidate(shoppingItemsProvider);
+                  final dbService = ref.read(databaseServiceProvider);
+                  if (!kIsWeb) {
+                    await dbService.db.writeTxn(() async {
+                      item.deleted = true;
+                      item.updatedAt = DateTime.now();
+                      await dbService.db.shoppingItems.put(item);
+                    });
+                    ref.invalidate(shoppingItemsProvider);
+                  }
                 }
               },
             ),
@@ -2823,27 +3164,43 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     final doneAll = s[1] + s[3] + s[5];
     final progress = totalAll > 0 ? doneAll / totalAll : 0.0;
 
-    Widget heroPill(String label, int done, int total) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white70)),
-                const SizedBox(height: 2),
-                Text('$done / $total',
-                    style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-              ],
+    Widget heroPill(int tab, String label, int done, int total) => Expanded(
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _tabController.animateTo(tab),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white70)),
+                        ),
+                        const Icon(Icons.chevron_right_rounded,
+                            size: 14, color: Colors.white70),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text('$done / $total',
+                        style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white)),
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -2904,11 +3261,12 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    heroPill('Agenda', s[1], s[0]),
+                    heroPill(1, 'Agenda', s[1], s[0]),
                     const SizedBox(width: 8),
-                    heroPill(lang == 'en' ? 'Bills' : 'Tagihan', s[3], s[2]),
+                    heroPill(2, lang == 'en' ? 'Bills' : 'Tagihan', s[3], s[2]),
                     const SizedBox(width: 8),
-                    heroPill(lang == 'en' ? 'Shopping' : 'Belanja', s[5], s[4]),
+                    heroPill(
+                        3, lang == 'en' ? 'Shopping' : 'Belanja', s[5], s[4]),
                   ],
                 ),
               ],
@@ -2916,8 +3274,6 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
           ),
           const SizedBox(height: 24),
           _buildSplitBillSummaryCards(billsAsync, fmt),
-          const SizedBox(height: 24),
-          _buildOverviewMatrix(s),
           const SizedBox(height: 24),
           remindersAsync.when(
             data: (reminders) {
@@ -2943,15 +3299,162 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                   ),
                   const SizedBox(height: 12),
                   if (top10.isEmpty)
-                    Text(
-                        AppTranslations.get(lang, 'tidak_ada_agenda_mendatang'),
-                        style: TextStyle(
-                            color: LsColors.mute(context), fontSize: 13))
+                    LsCard(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded,
+                              color: LsColors.income),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              AppTranslations.get(
+                                  lang, 'tidak_ada_agenda_mendatang'),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: LsColors.mute(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
                   else
-                    Column(
-                        children: top10
-                            .map((r) => _buildAgendaRow(r, showDelete: false))
-                            .toList()),
+                    LsCard(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
+                      child: Column(
+                        children: [
+                          for (int i = 0; i < top10.length; i++) ...[
+                            if (i > 0)
+                              Divider(height: 1, color: LsColors.line(context)),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () =>
+                                  _showReminderDetailBottomSheet(top10[i]),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: (top10[i].priority ==
+                                                    PriorityLevel.high
+                                                ? LsColors.expense
+                                                : (top10[i].priority ==
+                                                        PriorityLevel.medium
+                                                    ? LsColors.amber
+                                                    : LsColors.brand))
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            DateFormat('dd').format(
+                                                top10[i].targetDateTime),
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              color: top10[i].priority ==
+                                                      PriorityLevel.high
+                                                  ? LsColors.expense
+                                                  : (top10[i].priority ==
+                                                          PriorityLevel.medium
+                                                      ? LsColors.amber
+                                                      : LsColors.brand),
+                                              height: 1,
+                                            ),
+                                          ),
+                                          Text(
+                                            DateFormat('MMM', 'id_ID')
+                                                .format(top10[i].targetDateTime)
+                                                .toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              color: top10[i].priority ==
+                                                      PriorityLevel.high
+                                                  ? LsColors.expense
+                                                  : (top10[i].priority ==
+                                                          PriorityLevel.medium
+                                                      ? LsColors.amber
+                                                      : LsColors.brand),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            top10[i].title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
+                                              color: LsColors.ink(context),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Row(
+                                            children: [
+                                              Text(
+                                                top10[i].isAllDay
+                                                    ? 'Seharian (Full Day)'
+                                                    : DateFormat(
+                                                            'HH:mm', 'id_ID')
+                                                        .format(top10[i]
+                                                            .targetDateTime),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: LsColors.mute(context),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              LsChip(
+                                                top10[i]
+                                                    .priority
+                                                    .name
+                                                    .toUpperCase(),
+                                                color: top10[i].priority ==
+                                                        PriorityLevel.high
+                                                    ? LsColors.expense
+                                                    : (top10[i].priority ==
+                                                            PriorityLevel.medium
+                                                        ? LsColors.amber
+                                                        : LsColors.brand),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    LsChip(
+                                      top10[i].realtimeStatus,
+                                      color: top10[i].realtimeStatus ==
+                                              'Sedang Berjalan'
+                                          ? LsColors.amber
+                                          : LsColors.brand,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                 ],
               );
             },
@@ -2970,10 +3473,26 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                   .toList();
 
               if (activeShopping.isEmpty) {
-                return Text(
-                    AppTranslations.get(lang, 'tidak_ada_belanja_pending'),
-                    style:
-                        TextStyle(color: LsColors.mute(context), fontSize: 13));
+                return LsCard(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.check_circle_rounded,
+                          color: LsColors.income),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          AppTranslations.get(
+                              lang, 'tidak_ada_belanja_pending'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: LsColors.mute(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
               }
               return Column(
                 children: activeShopping
@@ -3002,7 +3521,14 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                                               fontWeight: FontWeight.w800,
                                               fontSize: 14,
                                               color: LsColors.ink(context))),
-                                      if (item.notes != null)
+                                      if (item.category != null &&
+                                          item.category!.trim().isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        LsChip(item.category!.trim(),
+                                            color: LsColors.brand),
+                                      ],
+                                      if (item.notes != null &&
+                                          item.notes!.trim().isNotEmpty)
                                         Text(item.notes!,
                                             style: const TextStyle(
                                                 fontSize: 11,
@@ -3133,113 +3659,6 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, s) => const SizedBox(),
-    );
-  }
-
-  Widget _buildOverviewMatrix(List<int> s) {
-    Widget row(int tab, IconData icon, Color color, String label, int total,
-        int done, String doneLabel) {
-      final p = total > 0 ? done / total : 0.0;
-      return InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _tabController.animateTo(tab),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
-                    shape: BoxShape.circle),
-                child: Icon(icon, size: 18, color: color),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                            child: Text(label,
-                                style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: LsColors.ink(context)))),
-                        Text('$done $doneLabel',
-                            style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: color)),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                          value: p,
-                          minHeight: 6,
-                          backgroundColor: LsColors.line(context),
-                          color: color),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Text('$total',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: LsColors.ink(context))),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-                child: LsSectionHeader(
-                    title: AppTranslations.get(
-                        lang, 'statistik_ringkasan_pengingat'))),
-            LsChip('Total: ${s[0] + s[2] + s[4]}', color: LsColors.brand),
-          ],
-        ),
-        const SizedBox(height: 12),
-        LsCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Column(
-            children: [
-              row(1, Icons.event_note_rounded, LsColors.brand, 'Agenda', s[0],
-                  s[1], AppTranslations.get(lang, 'selesai')),
-              Divider(height: 1, color: LsColors.line(context)),
-              row(
-                  2,
-                  Icons.receipt_long_rounded,
-                  LsColors.income,
-                  lang == 'en' ? 'Bills' : 'Tagihan',
-                  s[2],
-                  s[3],
-                  AppTranslations.get(lang, 'lunas')),
-              Divider(height: 1, color: LsColors.line(context)),
-              row(
-                  3,
-                  Icons.shopping_basket_rounded,
-                  LsColors.amber,
-                  lang == 'en' ? 'Shopping' : 'Belanjaan',
-                  s[4],
-                  s[5],
-                  AppTranslations.get(lang, 'dibeli')),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -3383,25 +3802,47 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                 onPressed: () => _togglePinReminder(r.id),
               ),
               if (showDelete)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline,
-                      color: LsColors.expense, size: 18),
-                  onPressed: () async {
-                    final confirm = await showLsConfirmDialog(
-                      context: context,
-                      title: AppTranslations.get(lang, 'hapus_agenda_tanya'),
-                      message: lang == 'en'
-                          ? 'Are you sure you want to delete agenda "${r.title}"?'
-                          : 'Apakah Anda yakin ingin menghapus agenda "${r.title}"?',
-                      confirmLabel: AppTranslations.get(lang, 'hapus'),
-                      cancelLabel: AppTranslations.get(lang, 'batal'),
+                LsPopupMenuButton<String>(
+                  tooltip: 'Menu Agenda',
+                  options: [
+                    LsPopupMenuOption<String>(
+                      value: 'edit',
+                      label: lang == 'en' ? 'Edit Agenda' : 'Edit Agenda',
+                      icon: Icons.edit_outlined,
+                    ),
+                    LsPopupMenuOption<String>(
+                      value: 'delete',
+                      label: lang == 'en' ? 'Delete Agenda' : 'Hapus Agenda',
+                      icon: Icons.delete_outline_rounded,
                       isDanger: true,
-                    );
-                    if (confirm == true) {
-                      await ref
-                          .read(reminderRepositoryProvider)
-                          .deleteReminder(r.id);
-                      ref.invalidate(dashboardDataProvider);
+                    ),
+                  ],
+                  onSelected: (val) async {
+                    if (val == 'edit') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              CreateReminderPage(existingReminder: r),
+                        ),
+                      );
+                    } else if (val == 'delete') {
+                      final confirm = await showLsConfirmDialog(
+                        context: context,
+                        title: AppTranslations.get(lang, 'hapus_agenda_tanya'),
+                        message: lang == 'en'
+                            ? 'Are you sure you want to delete agenda "${r.title}"?'
+                            : 'Apakah Anda yakin ingin menghapus agenda "${r.title}"?',
+                        confirmLabel: AppTranslations.get(lang, 'hapus'),
+                        cancelLabel: AppTranslations.get(lang, 'batal'),
+                        isDanger: true,
+                      );
+                      if (confirm == true) {
+                        await ref
+                            .read(reminderRepositoryProvider)
+                            .deleteReminder(r.id);
+                        ref.invalidate(dashboardDataProvider);
+                      }
                     }
                   },
                 )

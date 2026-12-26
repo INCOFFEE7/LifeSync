@@ -54,11 +54,10 @@ class _TargetDetailPageState extends ConsumerState<TargetDetailPage> {
     final result = await HomeWidgetService.togglePinTarget(widget.target.id);
     if (result == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Maksimal 3 target yang bisa di-pin ke Widget!'),
-            backgroundColor: Colors.orange,
-          ),
+        showLsToast(
+          context,
+          'Maksimal 3 target yang bisa di-pin ke Widget!',
+          type: LsToastType.warning,
         );
       }
     } else {
@@ -103,9 +102,10 @@ class _TargetDetailPageState extends ConsumerState<TargetDetailPage> {
 
     if (normalizedSelected.isBefore(normalizedStart) ||
         normalizedSelected.isAfter(normalizedEnd)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Tanggal di luar periode menabung target ini')),
+      showLsToast(
+        context,
+        'Tanggal di luar periode menabung target ini',
+        type: LsToastType.warning,
       );
       return;
     }
@@ -272,164 +272,182 @@ class _TargetDetailPageState extends ConsumerState<TargetDetailPage> {
         String? amountError;
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
-                  left: 24,
-                  right: 24,
-                  top: 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                          existingRecord == null
-                              ? 'Catat Nabung - $dateStr'
-                              : 'Edit Nabung - $dateStr',
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: LsColors.ink(ctx))),
-                      IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.pop(ctx)),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: amountController,
-                    readOnly: true,
-                    onTap: () async {
-                      if (amountError != null)
-                        setDialogState(() => amountError = null);
-                      final val = await showCalculatorInputDialog(
-                        context: context,
-                        title: 'Input Nominal Nabung',
-                        initialValue: inputAmount > 0 ? inputAmount : 0.0,
-                      );
-                      if (val != null && ctx.mounted) {
-                        setDialogState(() {
-                          inputAmount = val;
-                          amountController.text =
-                              currencyFmt.format(val.toInt());
-                          if (amountError != null) amountError = null;
-                        });
-                      }
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Nominal Tabungan (Rp)',
-                      errorText: amountError,
-                      prefixText: 'Rp ',
-                      suffixIcon:
-                          const Icon(Icons.calculate, color: Color(0xFF2563EB)),
-                      filled: true,
-                      fillColor: LsColors.paper(context),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              BorderSide(color: LsColors.line(context))),
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                    left: 24,
+                    right: 24,
+                    top: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                            existingRecord == null
+                                ? 'Catat Nabung - $dateStr'
+                                : 'Edit Nabung - $dateStr',
+                            style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: LsColors.ink(ctx))),
+                        IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(ctx)),
+                      ],
                     ),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF2563EB),
-                        fontSize: 16),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: notesController,
-                    decoration: InputDecoration(
-                      labelText: 'Catatan (Opsional)',
-                      filled: true,
-                      fillColor: LsColors.paper(context),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              BorderSide(color: LsColors.line(context))),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: amountController,
+                      readOnly: true,
+                      onTap: () async {
+                        if (amountError != null)
+                          setDialogState(() => amountError = null);
+                        final val = await showCalculatorInputDialog(
+                          context: context,
+                          title: 'Input Nominal Nabung',
+                          initialValue: inputAmount > 0 ? inputAmount : 0.0,
+                        );
+                        if (val != null && ctx.mounted) {
+                          setDialogState(() {
+                            inputAmount = val;
+                            amountController.text =
+                                currencyFmt.format(val.toInt());
+                            if (amountError != null) amountError = null;
+                          });
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Nominal Tabungan (Rp)',
+                        errorText: amountError,
+                        prefixText: 'Rp ',
+                        suffixIcon: const Icon(Icons.calculate,
+                            color: Color(0xFF2563EB)),
+                        filled: true,
+                        fillColor: LsColors.paper(context),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide:
+                                BorderSide(color: LsColors.line(context))),
+                      ),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2563EB),
+                          fontSize: 16),
                     ),
-                    maxLines: 2,
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      if (existingRecord != null) ...[
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: notesController,
+                      decoration: InputDecoration(
+                        labelText: 'Catatan (Opsional)',
+                        filled: true,
+                        fillColor: LsColors.paper(context),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide:
+                                BorderSide(color: LsColors.line(context))),
+                      ),
+                      maxLines: 2,
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        if (existingRecord != null) ...[
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: LsColors.expense,
+                                side: const BorderSide(
+                                    color: LsColors.expense, width: 1.5),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16)),
+                              ),
+                              onPressed: () async {
+                                final confirm = await showLsConfirmDialog(
+                                  context: ctx,
+                                  title: 'Hapus Catatan Nabung?',
+                                  message:
+                                      'Apakah Anda yakin ingin menghapus catatan nabung pada $dateStr?',
+                                  confirmLabel: 'Hapus',
+                                  cancelLabel: 'Batal',
+                                  isDanger: true,
+                                );
+                                if (confirm != true) return;
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                await ref
+                                    .read(targetRepositoryProvider)
+                                    .deleteRecord(existingRecord.id);
+                              },
+                              child: const Text('Hapus',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
                         Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: LsColors.expense,
-                              side: const BorderSide(
-                                  color: LsColors.expense, width: 1.5),
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: LsColors.brand,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16)),
                             ),
                             onPressed: () async {
+                              if (inputAmount <= 0) {
+                                setDialogState(() {
+                                  amountError =
+                                      'Nominal harus lebih besar dari 0';
+                                });
+                                return;
+                              }
                               Navigator.pop(ctx);
-                              await ref
-                                  .read(targetRepositoryProvider)
-                                  .deleteRecord(existingRecord.id);
+                              final repo = ref.read(targetRepositoryProvider);
+                              if (existingRecord != null) {
+                                existingRecord
+                                  ..incomeAmount = inputAmount
+                                  ..notes = notesController.text.trim().isEmpty
+                                      ? null
+                                      : notesController.text.trim();
+                                await repo.saveRecord(existingRecord);
+                              } else {
+                                final newRecord = DailyIncomeRecord()
+                                  ..targetId = widget.target.id
+                                  ..incomeAmount = inputAmount
+                                  ..date =
+                                      DateTime(day.year, day.month, day.day)
+                                  ..notes = notesController.text.trim().isEmpty
+                                      ? null
+                                      : notesController.text.trim();
+                                await repo.saveRecord(newRecord);
+                              }
                             },
-                            child: const Text('Hapus',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
+                            child: const Text('Simpan',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    fontSize: 15)),
                           ),
                         ),
-                        const SizedBox(width: 12),
                       ],
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: LsColors.brand,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16)),
-                          ),
-                          onPressed: () async {
-                            if (inputAmount <= 0) {
-                              setDialogState(() {
-                                amountError =
-                                    'Nominal harus lebih besar dari 0';
-                              });
-                              return;
-                            }
-                            Navigator.pop(ctx);
-                            final repo = ref.read(targetRepositoryProvider);
-                            if (existingRecord != null) {
-                              existingRecord
-                                ..incomeAmount = inputAmount
-                                ..notes = notesController.text.trim().isEmpty
-                                    ? null
-                                    : notesController.text.trim();
-                              await repo.saveRecord(existingRecord);
-                            } else {
-                              final newRecord = DailyIncomeRecord()
-                                ..targetId = widget.target.id
-                                ..incomeAmount = inputAmount
-                                ..date = DateTime(day.year, day.month, day.day)
-                                ..notes = notesController.text.trim().isEmpty
-                                    ? null
-                                    : notesController.text.trim();
-                              await repo.saveRecord(newRecord);
-                            }
-                          },
-                          child: const Text('Simpan',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  fontSize: 15)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
               ),
             );
           },
         );
       },
-    );
+    ).whenComplete(() {
+      amountController.dispose();
+      notesController.dispose();
+    });
   }
 
   Widget _deleteRecordButton(DailyIncomeRecord record) {
@@ -763,35 +781,139 @@ class _TargetDetailPageState extends ConsumerState<TargetDetailPage> {
                         'kalender_nabung')),
                 const SizedBox(height: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: LsColors.brand.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                         color: LsColors.brand.withValues(alpha: 0.2)),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.info_outline,
-                          size: 18, color: LsColors.brand),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isFixed
-                              ? AppTranslations.get(
-                                  ref.watch(localeProvider).languageCode,
-                                  'hint_nabung_fixed')
-                              : AppTranslations.get(
-                                  ref.watch(localeProvider).languageCode,
-                                  'hint_nabung_flexible'),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: LsColors.brand,
-                            height: 1.3,
+                      Row(
+                        children: [
+                          const Icon(Icons.lightbulb_outline_rounded,
+                              size: 16, color: LsColors.brand),
+                          const SizedBox(width: 6),
+                          Text(
+                            ref.watch(localeProvider).languageCode == 'en'
+                                ? 'How to Use Calendar'
+                                : 'Cara Menggunakan Kalender',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: LsColors.brand,
+                            ),
                           ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        isFixed
+                            ? AppTranslations.get(
+                                ref.watch(localeProvider).languageCode,
+                                'hint_nabung_fixed')
+                            : AppTranslations.get(
+                                ref.watch(localeProvider).languageCode,
+                                'hint_nabung_flexible'),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: LsColors.ink(context),
+                          height: 1.35,
                         ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        ref.watch(localeProvider).languageCode == 'en'
+                            ? 'Tap a recorded date again to edit or delete the entry.'
+                            : 'Ketuk kembali tanggal yang sudah tercatat untuk edit atau hapus setoran.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: LsColors.mute(context),
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: LsColors.income,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                ref.watch(localeProvider).languageCode == 'en'
+                                    ? 'Saved'
+                                    : 'Sudah Nabung',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LsColors.mute(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: LsColors.brand,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                ref.watch(localeProvider).languageCode == 'en'
+                                    ? 'Today'
+                                    : 'Hari Ini',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LsColors.mute(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: LsColors.mute(context)
+                                      .withValues(alpha: 0.4),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                ref.watch(localeProvider).languageCode == 'en'
+                                    ? 'Outside Period'
+                                    : 'Di Luar Periode',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: LsColors.mute(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ],
                   ),

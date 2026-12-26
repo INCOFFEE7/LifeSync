@@ -74,4 +74,38 @@ class IsarFinancialNoteRepository implements FinancialNoteRepository {
     if (kIsWeb) return [];
     return await isar.financialItems.where().findAll();
   }
+
+  @override
+  Future<int> saveNoteWithItems(
+      FinancialNote note, List<FinancialItem> items) async {
+    if (kIsWeb) return 0;
+    note.updatedAt = DateTime.now();
+    return await isar.writeTxn(() async {
+      final noteId = await isar.financialNotes.put(note);
+      for (final item in items) {
+        item.noteId = noteId;
+      }
+      if (items.isNotEmpty) {
+        await isar.financialItems.putAll(items);
+      }
+      return noteId;
+    });
+  }
+
+  @override
+  Future<void> replaceNoteWithItems(
+      FinancialNote note, List<FinancialItem> items) async {
+    if (kIsWeb) return;
+    note.updatedAt = DateTime.now();
+    await isar.writeTxn(() async {
+      await isar.financialNotes.put(note);
+      await isar.financialItems.filter().noteIdEqualTo(note.id).deleteAll();
+      for (final item in items) {
+        item.noteId = note.id;
+      }
+      if (items.isNotEmpty) {
+        await isar.financialItems.putAll(items);
+      }
+    });
+  }
 }

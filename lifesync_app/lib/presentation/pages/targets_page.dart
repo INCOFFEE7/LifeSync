@@ -7,6 +7,7 @@ import 'package:lifesync_app/domain/usecases/target_calculation_usecase.dart';
 import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:lifesync_app/presentation/providers/dashboard_provider.dart';
 import 'package:lifesync_app/presentation/pages/target_detail_page.dart';
+import 'package:lifesync_app/presentation/pages/create_target_page.dart';
 import 'package:lifesync_app/core/services/home_widget_service.dart';
 import 'package:intl/intl.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
@@ -57,6 +58,29 @@ class TargetsPage extends ConsumerWidget {
                       style: TextStyle(
                           color: LsColors.mute(context), fontSize: 12),
                       textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const CreateTargetPage()),
+                        );
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(
+                        lang == 'en' ? 'Create Target' : 'Buat Target',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: LsColors.brand,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -141,11 +165,10 @@ class _TargetCardState extends ConsumerState<_TargetCard> {
     final result = await HomeWidgetService.togglePinTarget(widget.target.id);
     if (result == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Maksimal 3 target yang bisa di-pin ke Widget!'),
-            backgroundColor: Colors.orange,
-          ),
+        showLsToast(
+          context,
+          'Maksimal 3 target yang bisa di-pin ke Widget!',
+          type: LsToastType.warning,
         );
       }
     } else {

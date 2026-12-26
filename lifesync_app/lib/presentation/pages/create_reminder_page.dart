@@ -198,11 +198,10 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
 
       if (_endTime.isBefore(_targetDateTime) ||
           _endTime.isAtSameMomentAs(_targetDateTime)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Waktu selesai harus lebih lambat dari waktu mulai!'),
-            backgroundColor: Colors.red,
-          ),
+        showLsToast(
+          context,
+          'Waktu selesai harus lebih lambat dari waktu mulai!',
+          type: LsToastType.error,
         );
         return;
       }
@@ -268,7 +267,9 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
       final notifService = ref.read(notificationServiceProvider);
       try {
         if (_notificationMinutes == -1) {
-          debugPrint('[CreateReminder] Notif dimatikan (Tidak Ada).');
+          await notifService.cancelNotification(notifId);
+          debugPrint(
+              '[CreateReminder] Notif dimatikan (Tidak Ada), jadwal lama dibatalkan.');
         } else {
           DateTime scheduledTime;
           if (_customReminderTime != null) {
@@ -322,29 +323,12 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
         if (mounted) {
           // Invalidate dashboard so it auto-updates
           ref.invalidate(dashboardDataProvider);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(
-                children: [
-                  const Icon(Icons.check_circle_rounded,
-                      color: Colors.white, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      widget.existingReminder == null
-                          ? 'Pengingat "${reminder.title}" berhasil dibuat!'
-                          : 'Pengingat "${reminder.title}" berhasil diperbarui!',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-              backgroundColor: const Color(0xFF2563EB),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-              duration: const Duration(seconds: 3),
-            ),
+          showLsToast(
+            context,
+            widget.existingReminder == null
+                ? 'Pengingat "${reminder.title}" berhasil dibuat!'
+                : 'Pengingat "${reminder.title}" berhasil diperbarui!',
+            type: LsToastType.success,
           );
           Navigator.pop(context);
         }

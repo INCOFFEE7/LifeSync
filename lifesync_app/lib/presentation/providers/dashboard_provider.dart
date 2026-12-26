@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lifesync_app/domain/entities/income_target.dart';
+import 'package:lifesync_app/domain/entities/daily_income_record.dart';
 import 'package:lifesync_app/domain/entities/reminder.dart';
 import 'package:lifesync_app/domain/entities/bill.dart';
 import 'package:lifesync_app/domain/entities/shopping_item.dart';
@@ -27,6 +28,7 @@ class TargetDashboardInfo {
 class DashboardData {
   final double totalSavings;
   final double totalTargetAmount;
+  final int totalTargetsCount;
   final int activeRemindersCount;
   final int todayRemindersCount;
   final List<TargetDashboardInfo> topTargets;
@@ -37,6 +39,7 @@ class DashboardData {
   DashboardData({
     required this.totalSavings,
     required this.totalTargetAmount,
+    required this.totalTargetsCount,
     required this.activeRemindersCount,
     required this.todayRemindersCount,
     required this.topTargets,
@@ -62,13 +65,15 @@ final dashboardDataProvider =
   final now = DateTime.now();
   final todayMidnight = DateTime(now.year, now.month, now.day);
 
-  // ── Total savings = sum of ALL targets' records ────────────────────────────
+  // ── Total savings = sum of ALL targets' records (cached to avoid duplicate queries)
   double totalSavings = 0;
   double totalTargetAmount = 0;
+  final Map<int, List<DailyIncomeRecord>> recordsByTarget = {};
 
   for (var target in targets) {
     totalTargetAmount += target.targetAmount;
     final records = await targetRepo.getRecordsForTarget(target.id);
+    recordsByTarget[target.id] = records;
     totalSavings += records.fold(0.0, (sum, r) => sum + r.incomeAmount);
   }
 
@@ -86,11 +91,16 @@ final dashboardDataProvider =
 
   List<IncomeTarget> dashboardTargets;
   if (pinnedTargetIds.isNotEmpty) {
-    // Show pinned targets (preserve pin order)
-    dashboardTargets = pinnedTargetIds
+    final pinned = pinnedTargetIds
         .map((id) => targets.where((t) => t.id == id).firstOrNull)
         .whereType<IncomeTarget>()
+        .take(3)
         .toList();
+    final pinnedSet = pinned.map((t) => t.id).toSet();
+    final filler = activeTargets
+        .where((t) => !pinnedSet.contains(t.id))
+        .take((3 - pinned.length).clamp(0, 3));
+    dashboardTargets = [...pinned, ...filler];
   } else {
     // Fallback: 3 closest deadline active targets
     dashboardTargets = activeTargets.take(3).toList();
@@ -99,7 +109,8 @@ final dashboardDataProvider =
   // ── Build TargetDashboardInfo for each dashboard target ───────────────────
   List<TargetDashboardInfo> topTargetsInfo = [];
   for (var t in dashboardTargets) {
-    final records = await targetRepo.getRecordsForTarget(t.id);
+    final records =
+        recordsByTarget[t.id] ?? await targetRepo.getRecordsForTarget(t.id);
     double savings = records.fold(0.0, (sum, r) => sum + r.incomeAmount);
 
     double savedToday = 0;
@@ -260,6 +271,7 @@ final dashboardDataProvider =
   yield DashboardData(
     totalSavings: totalSavings,
     totalTargetAmount: totalTargetAmount,
+    totalTargetsCount: targets.length,
     activeRemindersCount: activeReminders.length,
     todayRemindersCount: todayRemindersCount,
     topTargets: topTargetsInfo,

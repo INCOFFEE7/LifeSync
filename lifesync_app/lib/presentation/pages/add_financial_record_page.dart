@@ -14,19 +14,23 @@ import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 
 class AddFinancialRecordPage extends ConsumerStatefulWidget {
   final TransactionType initialType;
-  const AddFinancialRecordPage({super.key, this.initialType = TransactionType.expense});
+  const AddFinancialRecordPage(
+      {super.key, this.initialType = TransactionType.expense});
 
   @override
-  ConsumerState<AddFinancialRecordPage> createState() => _AddFinancialRecordPageState();
+  ConsumerState<AddFinancialRecordPage> createState() =>
+      _AddFinancialRecordPageState();
 }
 
-class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage> {
+class _AddFinancialRecordPageState
+    extends ConsumerState<AddFinancialRecordPage> {
   late TransactionType _selectedType;
   FinancialCategory? _selectedCategory;
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _customCategoryController = TextEditingController();
+  final TextEditingController _customCategoryController =
+      TextEditingController();
   final FocusNode _descriptionFocusNode = FocusNode();
-  
+
   String _calcExpression = '0';
   bool _showKeypad = false;
   bool _isSaving = false;
@@ -65,10 +69,14 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
       if (settings != null && mounted) {
         setState(() {
           _customIncomeCategories = List<String>.from(
-            settings.customCategories.where((c) => c.startsWith('income:')).map((c) => c.substring(7)),
+            settings.customCategories
+                .where((c) => c.startsWith('income:'))
+                .map((c) => c.substring(7)),
           );
           _customExpenseCategories = List<String>.from(
-            settings.customCategories.where((c) => c.startsWith('expense:')).map((c) => c.substring(8)),
+            settings.customCategories
+                .where((c) => c.startsWith('expense:'))
+                .map((c) => c.substring(8)),
           );
         });
       }
@@ -78,11 +86,13 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
   Future<void> _saveCustomCategory(String name) async {
     try {
       final db = ref.read(databaseServiceProvider);
-      final prefix = _selectedType == TransactionType.income ? 'income:' : 'expense:';
+      final prefix =
+          _selectedType == TransactionType.income ? 'income:' : 'expense:';
       final key = '$prefix$name';
       final isar = db.db;
       await isar.writeTxn(() async {
-        final settings = await isar.appSettings.get(1) ?? (AppSettings()..id = 1);
+        final settings =
+            await isar.appSettings.get(1) ?? (AppSettings()..id = 1);
         if (!settings.customCategories.contains(key)) {
           settings.customCategories = [...settings.customCategories, key];
           await isar.appSettings.put(settings);
@@ -91,9 +101,11 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
       if (mounted) {
         setState(() {
           if (_selectedType == TransactionType.income) {
-            if (!_customIncomeCategories.contains(name)) _customIncomeCategories.add(name);
+            if (!_customIncomeCategories.contains(name))
+              _customIncomeCategories.add(name);
           } else {
-            if (!_customExpenseCategories.contains(name)) _customExpenseCategories.add(name);
+            if (!_customExpenseCategories.contains(name))
+              _customExpenseCategories.add(name);
           }
         });
       }
@@ -107,17 +119,28 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
         return;
       }
 
-      if (_calcExpression == '0' && key != '.' && key != '+' && key != '-' && key != '×' && key != '÷') {
+      if (_calcExpression == '0' &&
+          key != '.' &&
+          key != '+' &&
+          key != '-' &&
+          key != '×' &&
+          key != '÷') {
         _calcExpression = key;
         return;
       }
 
       // Avoid double operators
       final lastChar = _calcExpression[_calcExpression.length - 1];
-      final isOp = (String char) => char == '+' || char == '-' || char == '×' || char == '÷' || char == '.';
+      final isOp = (String char) =>
+          char == '+' ||
+          char == '-' ||
+          char == '×' ||
+          char == '÷' ||
+          char == '.';
 
       if (isOp(key) && isOp(lastChar)) {
-        _calcExpression = _calcExpression.substring(0, _calcExpression.length - 1) + key;
+        _calcExpression =
+            _calcExpression.substring(0, _calcExpression.length - 1) + key;
         return;
       }
 
@@ -130,7 +153,8 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
   void _onDelete() {
     setState(() {
       if (_calcExpression.length > 1) {
-        _calcExpression = _calcExpression.substring(0, _calcExpression.length - 1);
+        _calcExpression =
+            _calcExpression.substring(0, _calcExpression.length - 1);
       } else {
         _calcExpression = '0';
       }
@@ -148,16 +172,22 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
     try {
       String sanitized = expr.replaceAll('×', '*').replaceAll('÷', '/');
       // Simple parse for sequential expressions
-      final tokens = RegExp(r'(-?\d+(?:\.\d+)?|[+\-*/])').allMatches(sanitized).map((m) => m.group(0)!).toList();
+      final tokens = RegExp(r'(-?\d+(?:\.\d+)?|[+\-*/])')
+          .allMatches(sanitized)
+          .map((m) => m.group(0)!)
+          .toList();
       if (tokens.isEmpty) return 0.0;
 
       double total = double.tryParse(tokens[0]) ?? 0.0;
       for (int i = 1; i < tokens.length - 1; i += 2) {
         final op = tokens[i];
         final nextNum = double.tryParse(tokens[i + 1]) ?? 0.0;
-        if (op == '+') total += nextNum;
-        else if (op == '-') total -= nextNum;
-        else if (op == '*') total *= nextNum;
+        if (op == '+')
+          total += nextNum;
+        else if (op == '-')
+          total -= nextNum;
+        else if (op == '*')
+          total *= nextNum;
         else if (op == '/' && nextNum != 0) total /= nextNum;
       }
       return total.clamp(-999999999999.0, 999999999999.0);
@@ -175,7 +205,8 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
     return 'Rp ${_currencyFormatter.format(val)}';
   }
 
-  bool get _canSave => _selectedCategory != null && _amountValue > 0 && !_isSaving;
+  bool get _canSave =>
+      _selectedCategory != null && _amountValue > 0 && !_isSaving;
 
   Future<void> _pickDate() async {
     FocusScope.of(context).unfocus();
@@ -196,7 +227,8 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
   Future<void> _saveTransaction() async {
     if (!_canSave) return;
 
-    if (_showCustomCategoryInput && _customCategoryController.text.trim().isNotEmpty) {
+    if (_showCustomCategoryInput &&
+        _customCategoryController.text.trim().isNotEmpty) {
       await _saveCustomCategory(_customCategoryController.text.trim());
     }
 
@@ -205,33 +237,27 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
       final record = FinancialRecord()
         ..type = _selectedType == TransactionType.income ? 'income' : 'expense'
         ..categoryId = _selectedCategory!.id
-        ..description = _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim()
+        ..description = _descriptionController.text.trim().isEmpty
+            ? null
+            : _descriptionController.text.trim()
         ..amount = _amountValue
-        ..transactionDate = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day, DateTime.now().hour, DateTime.now().minute);
+        ..transactionDate = DateTime(_selectedDate.year, _selectedDate.month,
+            _selectedDate.day, DateTime.now().hour, DateTime.now().minute);
 
       final repository = ref.read(financialRecordRepositoryProvider);
       await repository.saveRecord(record);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(children: [
-              Icon(Icons.check_circle, color: Colors.white),
-              SizedBox(width: 8),
-              Text('Transaksi berhasil disimpan!'),
-            ]),
-            backgroundColor: LsColors.income,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
+        showLsToast(
+          context,
+          'Transaksi berhasil disimpan!',
+          type: LsToastType.success,
         );
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan: $e'), backgroundColor: Colors.red),
-        );
+        showLsToast(context, 'Gagal menyimpan: $e', type: LsToastType.error);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -244,9 +270,14 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
     final isDark = theme.brightness == Brightness.dark;
     final lang = ref.watch(localeProvider).languageCode;
 
-    final defaultCategories = FinancialCategory.getCategoriesByType(_selectedType);
-    final customNames = _selectedType == TransactionType.income ? _customIncomeCategories : _customExpenseCategories;
-    final customColor = _selectedType == TransactionType.income ? LsColors.income : LsColors.expense;
+    final defaultCategories =
+        FinancialCategory.getCategoriesByType(_selectedType);
+    final customNames = _selectedType == TransactionType.income
+        ? _customIncomeCategories
+        : _customExpenseCategories;
+    final customColor = _selectedType == TransactionType.income
+        ? LsColors.income
+        : LsColors.expense;
 
     return Scaffold(
       backgroundColor: LsColors.paper(context),
@@ -266,7 +297,8 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
           ),
         ),
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: isDark ? Colors.white : const Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back,
+              color: isDark ? Colors.white : const Color(0xFF0F172A)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -282,217 +314,321 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
                 },
                 behavior: HitTestBehavior.translucent,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                    // ── Type Segmented Control ──────────────────────────────
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: LsColors.surface(context),
-                        border: Border.all(color: LsColors.line(context)),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          _typeTab(lang, TransactionType.income, LsColors.income, isDark),
-                          _typeTab(lang, TransactionType.expense, LsColors.expense, isDark),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ── Amount Display (Tap to show Calculator Keypad) ─────────
-                    GestureDetector(
-                      onTap: () {
-                        FocusScope.of(context).unfocus();
-                        setState(() => _showKeypad = true);
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                      // ── Type Segmented Control ──────────────────────────────
+                      Container(
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: _showKeypad
-                              ? (_selectedType == TransactionType.income ? LsColors.income.withAlpha(15) : LsColors.expense.withAlpha(15))
-                              : (isDark ? const Color(0xFF1E293B) : Colors.white),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: _showKeypad
-                                ? (_selectedType == TransactionType.income ? LsColors.income : LsColors.expense)
-                                : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
-                            width: _showKeypad ? 2 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  'JUMLAH',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: isDark ? Colors.white54 : const Color(0xFF94A3B8)),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(Icons.edit_outlined, size: 14, color: isDark ? Colors.white38 : const Color(0xFF94A3B8)),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _formattedAmount,
-                              style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w800,
-                                color: _selectedType == TransactionType.income ? LsColors.income : LsColors.expense,
-                              ),
-                            ),
-                            if (_calcExpression.contains(RegExp(r'[+\-×÷]')))
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  _calcExpression,
-                                  style: TextStyle(fontSize: 14, color: isDark ? Colors.white54 : const Color(0xFF64748B)),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // ── Date Picker Tile ────────────────────────────────────
-                    GestureDetector(
-                      onTap: _pickDate,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                          color: LsColors.surface(context),
+                          border: Border.all(color: LsColors.line(context)),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.calendar_today_outlined, size: 18, color: Color(0xFF2563EB)),
-                            const SizedBox(width: 10),
-                            Text(
-                              AppTranslations.get(lang, 'tanggal_transaksi'),
-                              style: TextStyle(fontSize: 13, color: isDark ? Colors.white54 : const Color(0xFF64748B)),
-                            ),
-                            const Spacer(),
-                            Text(
-                              DateFormat('d MMMM yyyy', 'id_ID').format(_selectedDate),
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                            ),
+                            _typeTab(lang, TransactionType.income,
+                                LsColors.income, isDark),
+                            _typeTab(lang, TransactionType.expense,
+                                LsColors.expense, isDark),
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 24),
 
-                    // ── Category Chips ──────────────────────────────────────
-                    Text(
-                      AppTranslations.get(lang, 'pilih_kategori').toUpperCase(),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: isDark ? Colors.white54 : const Color(0xFF94A3B8)),
-                    ),
-                    const SizedBox(height: 12),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      child: Wrap(
-                        key: ValueKey(_selectedType),
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          ...defaultCategories.map((cat) {
-                            final isOther = cat.id == 'income_other' || cat.id == 'expense_other';
-                            if (isOther) return const SizedBox.shrink();
-                            return _categoryChip(cat, isDark);
-                          }),
-                          ...customNames.map((name) {
-                            final syntheticCat = FinancialCategory(
-                              id: 'custom_${_selectedType.name}_$name',
-                              name: name,
-                              type: _selectedType,
-                              icon: Icons.label_outline,
-                              color: customColor,
-                            );
-                            return _categoryChip(syntheticCat, isDark);
-                          }),
-                          _otherCategoryChip(isDark, customColor, lang),
-                        ],
-                      ),
-                    ),
-
-                    if (_showCustomCategoryInput) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _customCategoryController,
-                        autofocus: true,
+                      // ── Amount Display (Tap to show Calculator Keypad) ─────────
+                      GestureDetector(
                         onTap: () {
-                          if (_showKeypad) setState(() => _showKeypad = false);
+                          FocusScope.of(context).unfocus();
+                          setState(() => _showKeypad = true);
                         },
-                        style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                        decoration: InputDecoration(
-                          hintText: AppTranslations.get(lang, 'nama_kategori_kustom'),
-                          hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF94A3B8), fontSize: 14),
-                          filled: true,
-                          fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0))),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: customColor.withAlpha(100))),
-                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: customColor, width: 1.5)),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.check_circle_outline),
-                            color: customColor,
-                            onPressed: () {
-                              final name = _customCategoryController.text.trim();
-                              if (name.isNotEmpty) {
-                                final syntheticCat = FinancialCategory(
-                                  id: 'custom_${_selectedType.name}_$name',
-                                  name: name,
-                                  type: _selectedType,
-                                  icon: Icons.label_outline,
-                                  color: customColor,
-                                );
-                                setState(() {
-                                  _selectedCategory = syntheticCat;
-                                  _showCustomCategoryInput = false;
-                                });
-                              }
-                            },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 16, horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: _showKeypad
+                                ? (_selectedType == TransactionType.income
+                                    ? LsColors.income.withAlpha(15)
+                                    : LsColors.expense.withAlpha(15))
+                                : (isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: _showKeypad
+                                  ? (_selectedType == TransactionType.income
+                                      ? LsColors.income
+                                      : LsColors.expense)
+                                  : (isDark
+                                      ? Colors.white10
+                                      : const Color(0xFFE2E8F0)),
+                              width: _showKeypad ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'JUMLAH',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 1.2,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : const Color(0xFF94A3B8)),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.edit_outlined,
+                                      size: 14,
+                                      color: isDark
+                                          ? Colors.white38
+                                          : const Color(0xFF94A3B8)),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _formattedAmount,
+                                style: TextStyle(
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w800,
+                                  color: _selectedType == TransactionType.income
+                                      ? LsColors.income
+                                      : LsColors.expense,
+                                ),
+                              ),
+                              if (_calcExpression.contains(RegExp(r'[+\-×÷]')))
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    _calcExpression,
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : const Color(0xFF64748B)),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                    // ── Description Input (Native Keyboard) ─────────────────
-                    Text(
-                      AppTranslations.get(lang, 'catatan_opsional').toUpperCase(),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: isDark ? Colors.white54 : const Color(0xFF94A3B8)),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _descriptionController,
-                      focusNode: _descriptionFocusNode,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.done,
-                      style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A)),
-                      decoration: InputDecoration(
-                        hintText: 'What is this transaction for?',
-                        hintStyle: TextStyle(color: isDark ? Colors.white38 : const Color(0xFF94A3B8), fontSize: 14),
-                        filled: true,
-                        fillColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0))),
-                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: isDark ? Colors.white10 : const Color(0xFFE2E8F0))),
-                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5)),
+                      // ── Date Picker Tile ────────────────────────────────────
+                      GestureDetector(
+                        onTap: _pickDate,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color:
+                                isDark ? const Color(0xFF1E293B) : Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                                color: isDark
+                                    ? Colors.white10
+                                    : const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.calendar_today_outlined,
+                                  size: 18, color: Color(0xFF2563EB)),
+                              const SizedBox(width: 10),
+                              Text(
+                                AppTranslations.get(lang, 'tanggal_transaksi'),
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? Colors.white54
+                                        : const Color(0xFF64748B)),
+                              ),
+                              const Spacer(),
+                              Text(
+                                DateFormat('d MMMM yyyy', 'id_ID')
+                                    .format(_selectedDate),
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A)),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                  ],
+                      const SizedBox(height: 20),
+
+                      // ── Category Chips ──────────────────────────────────────
+                      Text(
+                        AppTranslations.get(lang, 'pilih_kategori')
+                            .toUpperCase(),
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.2,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF94A3B8)),
+                      ),
+                      const SizedBox(height: 12),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: Wrap(
+                          key: ValueKey(_selectedType),
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            ...defaultCategories.map((cat) {
+                              final isOther = cat.id == 'income_other' ||
+                                  cat.id == 'expense_other';
+                              if (isOther) return const SizedBox.shrink();
+                              return _categoryChip(cat, isDark);
+                            }),
+                            ...customNames.map((name) {
+                              final syntheticCat = FinancialCategory(
+                                id: 'custom_${_selectedType.name}_$name',
+                                name: name,
+                                type: _selectedType,
+                                icon: Icons.label_outline,
+                                color: customColor,
+                              );
+                              return _categoryChip(syntheticCat, isDark);
+                            }),
+                            _otherCategoryChip(isDark, customColor, lang),
+                          ],
+                        ),
+                      ),
+
+                      if (_showCustomCategoryInput) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _customCategoryController,
+                          autofocus: true,
+                          onTap: () {
+                            if (_showKeypad)
+                              setState(() => _showKeypad = false);
+                          },
+                          style: TextStyle(
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A)),
+                          decoration: InputDecoration(
+                            hintText: AppTranslations.get(
+                                lang, 'nama_kategori_kustom'),
+                            hintStyle: TextStyle(
+                                color: isDark
+                                    ? Colors.white38
+                                    : const Color(0xFF94A3B8),
+                                fontSize: 14),
+                            filled: true,
+                            fillColor:
+                                isDark ? const Color(0xFF1E293B) : Colors.white,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                    color: isDark
+                                        ? Colors.white10
+                                        : const Color(0xFFE2E8F0))),
+                            enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                    color: customColor.withAlpha(100))),
+                            focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide:
+                                    BorderSide(color: customColor, width: 1.5)),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.check_circle_outline),
+                              color: customColor,
+                              onPressed: () {
+                                final name =
+                                    _customCategoryController.text.trim();
+                                if (name.isNotEmpty) {
+                                  final syntheticCat = FinancialCategory(
+                                    id: 'custom_${_selectedType.name}_$name',
+                                    name: name,
+                                    type: _selectedType,
+                                    icon: Icons.label_outline,
+                                    color: customColor,
+                                  );
+                                  setState(() {
+                                    _selectedCategory = syntheticCat;
+                                    _showCustomCategoryInput = false;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+
+                      // ── Description Input (Native Keyboard) ─────────────────
+                      Text(
+                        AppTranslations.get(lang, 'catatan_opsional')
+                            .toUpperCase(),
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.2,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF94A3B8)),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _descriptionController,
+                        focusNode: _descriptionFocusNode,
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.done,
+                        style: TextStyle(
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A)),
+                        decoration: InputDecoration(
+                          hintText: 'What is this transaction for?',
+                          hintStyle: TextStyle(
+                              color: isDark
+                                  ? Colors.white38
+                                  : const Color(0xFF94A3B8),
+                              fontSize: 14),
+                          filled: true,
+                          fillColor:
+                              isDark ? const Color(0xFF1E293B) : Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                  color: isDark
+                                      ? Colors.white10
+                                      : const Color(0xFFE2E8F0))),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                  color: isDark
+                                      ? Colors.white10
+                                      : const Color(0xFFE2E8F0))),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                  color: Color(0xFF2563EB), width: 1.5)),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
             // ── Save Button ─────────────────────────────────────────────────
             Padding(
@@ -503,16 +639,28 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
                 child: ElevatedButton(
                   onPressed: _canSave ? _saveTransaction : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _selectedType == TransactionType.income ? LsColors.income : LsColors.expense,
-                    disabledBackgroundColor: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    backgroundColor: _selectedType == TransactionType.income
+                        ? LsColors.income
+                        : LsColors.expense,
+                    disabledBackgroundColor: isDark
+                        ? const Color(0xFF334155)
+                        : const Color(0xFFCBD5E1),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
                   ),
                   child: _isSaving
-                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2.5))
                       : Text(
                           AppTranslations.get(lang, 'simpan_transaksi'),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
+                          style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white),
                         ),
                 ),
               ),
@@ -527,7 +675,9 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
                 onEquals: _onEquals,
                 onClose: () => setState(() => _showKeypad = false),
               ),
-              crossFadeState: _showKeypad ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+              crossFadeState: _showKeypad
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
               duration: const Duration(milliseconds: 200),
             ),
           ],
@@ -540,7 +690,11 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
     final selected = _selectedType == type;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() { _selectedType = type; _selectedCategory = null; _showCustomCategoryInput = false; }),
+        onTap: () => setState(() {
+          _selectedType = type;
+          _selectedCategory = null;
+          _showCustomCategoryInput = false;
+        }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -555,7 +709,9 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
                 : AppTranslations.get(lang, 'pengeluaran'),
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: selected ? Colors.white : (isDark ? Colors.white60 : const Color(0xFF64748B)),
+              color: selected
+                  ? Colors.white
+                  : (isDark ? Colors.white60 : const Color(0xFF64748B)),
             ),
           ),
         ),
@@ -568,22 +724,37 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
-        setState(() { _selectedCategory = cat; _showCustomCategoryInput = false; });
+        setState(() {
+          _selectedCategory = cat;
+          _showCustomCategoryInput = false;
+        });
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? cat.color.withAlpha(30) : (isDark ? const Color(0xFF1E293B) : Colors.white),
+          color: isSelected
+              ? cat.color.withAlpha(30)
+              : (isDark ? const Color(0xFF1E293B) : Colors.white),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? cat.color : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)), width: isSelected ? 2 : 1),
+          border: Border.all(
+              color: isSelected
+                  ? cat.color
+                  : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
+              width: isSelected ? 2 : 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(cat.icon, size: 18, color: cat.color),
             const SizedBox(width: 8),
-            Text(cat.name, style: TextStyle(fontSize: 13, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500, color: isSelected ? cat.color : (isDark ? Colors.white70 : const Color(0xFF334155)))),
+            Text(cat.name,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected
+                        ? cat.color
+                        : (isDark ? Colors.white70 : const Color(0xFF334155)))),
           ],
         ),
       ),
@@ -591,8 +762,11 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
   }
 
   Widget _otherCategoryChip(bool isDark, Color color, String lang) {
-    final otherId = _selectedType == TransactionType.income ? 'income_other' : 'expense_other';
-    final isSelected = _selectedCategory?.id == otherId || _showCustomCategoryInput;
+    final otherId = _selectedType == TransactionType.income
+        ? 'income_other'
+        : 'expense_other';
+    final isSelected =
+        _selectedCategory?.id == otherId || _showCustomCategoryInput;
     return GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
@@ -608,16 +782,28 @@ class _AddFinancialRecordPageState extends ConsumerState<AddFinancialRecordPage>
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? color.withAlpha(30) : (isDark ? const Color(0xFF1E293B) : Colors.white),
+          color: isSelected
+              ? color.withAlpha(30)
+              : (isDark ? const Color(0xFF1E293B) : Colors.white),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? color : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)), width: isSelected ? 2 : 1),
+          border: Border.all(
+              color: isSelected
+                  ? color
+                  : (isDark ? Colors.white10 : const Color(0xFFE2E8F0)),
+              width: isSelected ? 2 : 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.add_circle_outline, size: 18, color: color),
             const SizedBox(width: 8),
-            Text('Lainnya', style: TextStyle(fontSize: 13, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500, color: isSelected ? color : (isDark ? Colors.white70 : const Color(0xFF334155)))),
+            Text('Lainnya',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected
+                        ? color
+                        : (isDark ? Colors.white70 : const Color(0xFF334155)))),
           ],
         ),
       ),

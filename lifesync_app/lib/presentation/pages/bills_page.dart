@@ -74,11 +74,10 @@ class _BillsPageState extends ConsumerState<BillsPage> {
       if (confirm == true) {
         await repo.deleteBill(bill.id);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Piutang "${bill.name}" berhasil dihapus.'),
-              backgroundColor: LsColors.expense,
-            ),
+          showLsToast(
+            context,
+            'Piutang "${bill.name}" berhasil dihapus.',
+            type: LsToastType.error,
           );
         }
       }
@@ -97,23 +96,19 @@ class _BillsPageState extends ConsumerState<BillsPage> {
     if (scope == LsBillDeleteScope.thisMonthOnly) {
       await repo.deleteBillThisMonthOnly(bill);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                'Tagihan "${bill.name}" dihapus untuk bulan $monthLabel saja.'),
-            backgroundColor: LsColors.amber,
-          ),
+        showLsToast(
+          context,
+          'Tagihan "${bill.name}" dihapus untuk bulan $monthLabel saja.',
+          type: LsToastType.warning,
         );
       }
     } else if (scope == LsBillDeleteScope.thisAndFutureMonths) {
       await repo.deleteBillThisAndFutureMonths(bill);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                'Tagihan "${bill.name}" dihapus untuk $monthLabel dan bulan-bulan berikutnya.'),
-            backgroundColor: LsColors.expense,
-          ),
+        showLsToast(
+          context,
+          'Tagihan "${bill.name}" dihapus untuk $monthLabel dan bulan-bulan berikutnya.',
+          type: LsToastType.error,
         );
       }
     }
@@ -147,12 +142,10 @@ class _BillsPageState extends ConsumerState<BillsPage> {
     await repo.copyBillToMonth(bill, nextMonthKey, nextDueDate);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-              'Tagihan "${bill.name}" berhasil disalin ke ${DateFormat('MMMM yyyy', 'id_ID').format(nextMonthDate)}'),
-          backgroundColor: Colors.green,
-        ),
+      showLsToast(
+        context,
+        'Tagihan "${bill.name}" berhasil disalin ke ${DateFormat('MMMM yyyy', 'id_ID').format(nextMonthDate)}',
+        type: LsToastType.success,
       );
     }
   }
@@ -579,9 +572,11 @@ class _BillsPageState extends ConsumerState<BillsPage> {
         }
         await ref.read(billRepositoryProvider).saveBill(bill);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('Tagihan "${bill.name}" berhasil dibayar!'),
-              backgroundColor: Colors.green));
+          showLsToast(
+            context,
+            'Tagihan "${bill.name}" berhasil dibayar!',
+            type: LsToastType.success,
+          );
         }
       }
     } else {
@@ -601,10 +596,11 @@ class _BillsPageState extends ConsumerState<BillsPage> {
         bill.updatedAt = DateTime.now();
         await ref.read(billRepositoryProvider).saveBill(bill);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                  'Status tagihan "${bill.name}" dikembalikan ke Belum Dibayar.'),
-              backgroundColor: Colors.orange));
+          showLsToast(
+            context,
+            'Status tagihan "${bill.name}" dikembalikan ke Belum Dibayar.',
+            type: LsToastType.warning,
+          );
         }
       }
     }
