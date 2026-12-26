@@ -409,5 +409,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(currentTab, 2);
     });
+
+    testWidgets(
+        'LsChip lightens foreground color in dark mode for WCAG AA readability',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: const Scaffold(
+            body: LsChip('Lunas', color: LsColors.income),
+          ),
+        ),
+      );
+      final textWidget = tester.widget<Text>(find.text('Lunas'));
+      final hsl = HSLColor.fromColor(textWidget.style!.color!);
+      expect(hsl.lightness, greaterThanOrEqualTo(0.70));
+      expect(textWidget.style!.fontSize, equals(11));
+    });
+
+    testWidgets('LsSectionHeader action button meets 44x44 minimum tap target',
+        (WidgetTester tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LsSectionHeader(
+              title: 'Agenda',
+              actionLabel: 'Lihat Semua',
+              onAction: () => tapped = true,
+            ),
+          ),
+        ),
+      );
+      final buttonSize = tester.getSize(find.byType(TextButton));
+      expect(buttonSize.width, greaterThanOrEqualTo(44));
+      expect(buttonSize.height, greaterThanOrEqualTo(44));
+      await tester.tap(find.text('Lihat Semua'));
+      expect(tapped, isTrue);
+    });
+
+    testWidgets('LsStatTile renders unit text with readable 11.5px font size',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LsStatTile(
+              icon: Icons.savings_outlined,
+              color: LsColors.income,
+              value: 'Rp 500.000',
+              label: 'Tabungan',
+              unit: 'Bulan ini',
+            ),
+          ),
+        ),
+      );
+      final unitText = tester.widget<Text>(find.text('Bulan ini'));
+      expect(unitText.style!.fontSize, equals(11.5));
+    });
   });
 }

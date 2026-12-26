@@ -128,10 +128,20 @@ class NotificationService {
         return 'Asia/Jayapura'; // WIT
       case 5:
         return 'Asia/Karachi';
+      case 4:
+        return 'Asia/Dubai';
+      case 3:
+        return 'Asia/Riyadh';
+      case 1:
+        return 'Europe/Paris';
       case 0:
         return 'UTC';
+      case -5:
+        return 'America/New_York';
+      case -8:
+        return 'America/Los_Angeles';
       default:
-        return 'Asia/Jakarta'; // Default WIB
+        return 'UTC';
     }
   }
 
@@ -165,39 +175,107 @@ class NotificationService {
     required String body,
     String? sound,
   }) {
-    final combined = '${featureName ?? ''} $title $body'.toLowerCase();
+    final explicit = (featureName ?? '').trim().toLowerCase();
+    final targetSource =
+        explicit.isNotEmpty ? explicit : '$title $body'.toLowerCase();
 
-    if (combined.contains('nabung') ||
-        combined.contains('target') ||
-        combined.contains('tabungan')) {
+    if (targetSource.contains('nabung') ||
+        targetSource.contains('target') ||
+        targetSource.contains('tabungan')) {
       return {
-        'channelId': 'wattodo_target_v1',
-        'channelName': 'WhatToDo Target Nabung',
+        'channelId': 'wattodo_target_v2',
+        'channelName': 'WATTODO Target Nabung',
         'channelDesc': 'Notifikasi pengingat target menabung',
         'summaryText': 'Target Nabung',
       };
-    } else if (combined.contains('belanja')) {
+    } else if (targetSource.contains('belanja')) {
       return {
-        'channelId': 'wattodo_shopping_v1',
-        'channelName': 'WhatToDo Belanja',
+        'channelId': 'wattodo_shopping_v2',
+        'channelName': 'WATTODO Belanja',
         'channelDesc': 'Notifikasi catatan belanjaan',
         'summaryText': 'Belanja',
       };
-    } else if (combined.contains('tagihan') || sound == 'silent') {
+    } else if (targetSource.contains('tagihan') ||
+        (explicit.isEmpty && sound == 'silent')) {
       return {
-        'channelId': 'wattodo_bill_v1',
-        'channelName': 'WhatToDo Tagihan',
+        'channelId': 'wattodo_bill_v2',
+        'channelName': 'WATTODO Tagihan',
         'channelDesc': 'Notifikasi jatuh tempo tagihan',
         'summaryText': 'Tagihan',
       };
     } else {
       return {
-        'channelId': 'wattodo_agenda_v1',
-        'channelName': 'WhatToDo Pengingat Agenda',
+        'channelId': 'wattodo_agenda_v2',
+        'channelName': 'WATTODO Pengingat Agenda',
         'channelDesc': 'Notifikasi pengingat agenda dan kegiatan',
         'summaryText': 'Pengingat Agenda',
       };
     }
+  }
+
+  /// Resolve sound config and channel suffix cleanly across all notification methods.
+  Future<
+      ({
+        AndroidNotificationSound? notifSound,
+        String channelSuffix,
+        bool playSound
+      })> _resolveSoundConfig(String? sound) async {
+    if (sound == 'silent') {
+      return (notifSound: null, channelSuffix: '_silent', playSound: false);
+    }
+
+    String activeSound = sound ?? '';
+    if (activeSound.isEmpty || activeSound == 'notif.mp3') {
+      final prefs = await SharedPreferences.getInstance();
+      activeSound =
+          prefs.getString('default_reminder_sound') ?? 'ringtone_1.mp3';
+      if (activeSound == 'notif.mp3') activeSound = 'ringtone_1.mp3';
+    }
+
+    if (activeSound.contains('/')) {
+      return (
+        notifSound: UriAndroidNotificationSound('file://$activeSound'),
+        channelSuffix: '_custom_${activeSound.hashCode}',
+        playSound: true,
+      );
+    }
+
+    final soundName = activeSound.split('.').first;
+    final validName =
+        (soundName.isEmpty || soundName == 'notif') ? 'ringtone_1' : soundName;
+    return (
+      notifSound: RawResourceAndroidNotificationSound(validName),
+      channelSuffix: '_$validName',
+      playSound: true,
+    );
+  }
+
+  /// Ensure Android 8+ notification channel is registered with the expected sound & importance.
+  Future<void> _ensureAndroidChannel({
+    required String channelId,
+    required String channelName,
+    required String channelDesc,
+    required bool playSound,
+    required AndroidNotificationSound? notifSound,
+  }) async {
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) return;
+
+    await androidImpl.createNotificationChannel(
+      AndroidNotificationChannel(
+        channelId,
+        channelName,
+        description: channelDesc,
+        importance: Importance.max,
+        playSound: playSound,
+        sound: notifSound,
+        audioAttributesUsage: playSound
+            ? AudioAttributesUsage.alarm
+            : AudioAttributesUsage.notification,
+        enableVibration: true,
+      ),
+    );
   }
 
   /// Jadwalkan satu notifikasi pengingat
@@ -224,9 +302,6 @@ class NotificationService {
     }
 
     try {
-      AndroidNotificationSound? notifSound;
-      bool playSound = true;
-
       final feature = _resolveFeatureDetails(
         featureName: featureName,
         title: title,
@@ -239,32 +314,24 @@ class NotificationService {
       String channelDesc = feature['channelDesc']!;
       String summaryText = feature['summaryText']!;
 
-      if (sound == 'silent') {
-        notifSound = null;
-        playSound = false;
-        channelId = 'wattodo_silent_v1';
-        channelName = 'WhatToDo Tagihan (Tanpa Suara)';
-        summaryText = 'Tagihan';
-      } else {
-        playSound = true;
-        String activeSound = sound ?? '';
-        if (activeSound.isEmpty || activeSound == 'notif.mp3') {
-          final prefs = await SharedPreferences.getInstance();
-          activeSound =
-              prefs.getString('default_reminder_sound') ?? 'ringtone_1.mp3';
-          if (activeSound == 'notif.mp3') activeSound = 'ringtone_1.mp3';
-        }
+      final soundConfig = await _resolveSoundConfig(sound);
+      final notifSound = soundConfig.notifSound;
+      final playSound = soundConfig.playSound;
 
-        if (activeSound.contains('/')) {
-          notifSound = UriAndroidNotificationSound('file://$activeSound');
-          channelId = '${channelId}_custom_${activeSound.hashCode}';
-        } else {
-          final soundName = activeSound.split('.').first;
-          final validName = (soundName.isEmpty || soundName == 'notif') ? 'ringtone_1' : soundName;
-          notifSound = RawResourceAndroidNotificationSound(validName);
-          channelId = '${channelId}_$validName';
-        }
+      if (!playSound) {
+        channelId = 'wattodo_silent_v2';
+        channelName = 'WATTODO (Tanpa Suara)';
+      } else {
+        channelId = '$channelId${soundConfig.channelSuffix}';
       }
+
+      await _ensureAndroidChannel(
+        channelId: channelId,
+        channelName: channelName,
+        channelDesc: channelDesc,
+        playSound: playSound,
+        notifSound: notifSound,
+      );
 
       final androidDetails = AndroidNotificationDetails(
         channelId,
@@ -373,6 +440,7 @@ class NotificationService {
     required String body,
     String? payload,
     String? featureName,
+    String? sound,
   }) async {
     if (kIsWeb) return;
     if (!_initialized) await init();
@@ -381,15 +449,40 @@ class NotificationService {
       featureName: featureName,
       title: title,
       body: body,
+      sound: sound,
+    );
+
+    final soundConfig = await _resolveSoundConfig(sound);
+    final channelId = soundConfig.playSound
+        ? '${feature['channelId']!}${soundConfig.channelSuffix}'
+        : 'wattodo_silent_v2';
+    final channelName = soundConfig.playSound
+        ? feature['channelName']!
+        : 'WATTODO (Tanpa Suara)';
+
+    await _ensureAndroidChannel(
+      channelId: channelId,
+      channelName: channelName,
+      channelDesc: feature['channelDesc']!,
+      playSound: soundConfig.playSound,
+      notifSound: soundConfig.notifSound,
     );
 
     final androidDetails = AndroidNotificationDetails(
-      feature['channelId']!,
-      feature['channelName']!,
+      channelId,
+      channelName,
       channelDescription: feature['channelDesc']!,
       importance: Importance.max,
-      priority: Priority.high,
-      playSound: false,
+      priority: Priority.max,
+      sound: soundConfig.notifSound,
+      playSound: soundConfig.playSound,
+      audioAttributesUsage: soundConfig.playSound
+          ? AudioAttributesUsage.alarm
+          : AudioAttributesUsage.notification,
+      category: soundConfig.playSound
+          ? AndroidNotificationCategory.alarm
+          : AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.public,
       enableVibration: true,
       styleInformation: BigTextStyleInformation(
         body,
@@ -399,7 +492,7 @@ class NotificationService {
     );
 
     await _plugin.show(
-      id,
+      id & 0x7FFFFFFF,
       title,
       body,
       NotificationDetails(android: androidDetails),
@@ -411,9 +504,11 @@ class NotificationService {
 
   /// Tampilkan notifikasi langsung sekarang
   Future<void> showImmediateNotification({
+    int id = 99999,
     required String title,
     required String body,
     String? sound,
+    String? payload,
     String? featureName,
   }) async {
     if (kIsWeb) return;
@@ -426,33 +521,38 @@ class NotificationService {
       sound: sound,
     );
 
-    String activeSound = sound ?? '';
-    if (activeSound.isEmpty || activeSound == 'notif.mp3') {
-      final prefs = await SharedPreferences.getInstance();
-      activeSound = prefs.getString('default_reminder_sound') ?? 'ringtone_1.mp3';
-      if (activeSound == 'notif.mp3') activeSound = 'ringtone_1.mp3';
-    }
+    final soundConfig = await _resolveSoundConfig(sound);
+    final channelId = soundConfig.playSound
+        ? '${feature['channelId']!}${soundConfig.channelSuffix}'
+        : 'wattodo_silent_v2';
+    final channelName = soundConfig.playSound
+        ? feature['channelName']!
+        : 'WATTODO (Tanpa Suara)';
 
-    AndroidNotificationSound? notifSound;
-    String channelId = feature['channelId']!;
-    if (activeSound.contains('/')) {
-      notifSound = UriAndroidNotificationSound('file://$activeSound');
-      channelId = '${channelId}_custom_${activeSound.hashCode}';
-    } else {
-      final soundName = activeSound.split('.').first;
-      final validName = (soundName.isEmpty || soundName == 'notif') ? 'ringtone_1' : soundName;
-      notifSound = RawResourceAndroidNotificationSound(validName);
-      channelId = '${channelId}_$validName';
-    }
+    await _ensureAndroidChannel(
+      channelId: channelId,
+      channelName: channelName,
+      channelDesc: feature['channelDesc']!,
+      playSound: soundConfig.playSound,
+      notifSound: soundConfig.notifSound,
+    );
 
     final androidDetails = AndroidNotificationDetails(
       channelId,
-      feature['channelName']!,
+      channelName,
       channelDescription: feature['channelDesc']!,
       importance: Importance.max,
-      priority: Priority.high,
-      sound: notifSound,
-      playSound: true,
+      priority: Priority.max,
+      sound: soundConfig.notifSound,
+      playSound: soundConfig.playSound,
+      audioAttributesUsage: soundConfig.playSound
+          ? AudioAttributesUsage.alarm
+          : AudioAttributesUsage.notification,
+      category: soundConfig.playSound
+          ? AndroidNotificationCategory.alarm
+          : AndroidNotificationCategory.reminder,
+      fullScreenIntent: true,
+      visibility: NotificationVisibility.public,
       enableVibration: true,
       styleInformation: BigTextStyleInformation(
         body,
@@ -462,10 +562,11 @@ class NotificationService {
     );
 
     await _plugin.show(
-      99999,
+      id & 0x7FFFFFFF,
       title,
       body,
       NotificationDetails(android: androidDetails),
+      payload: payload ?? id.toString(),
     );
     debugPrint(
         '[NotifService] Showed immediate notification: $title (${feature['summaryText']})');

@@ -63,6 +63,19 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/
+    - assets/images/WhatToDoAppLogo.png
+    - assets/images/WhatToDoAppLogoPadded.png
     - assets/images/logo/
     - assets/audios/
+    - path: assets/images/bee.webm
+      flavors:
+        - beebee
+    - path: assets/images/Hexa.png
+      flavors:
+        - beebee
+    - path: assets/images/BeeHappyDarkBG.png
+      flavors:
+        - beebee
+    - path: assets/images/BeeHappyLightBG.png
+      flavors:
+        - beebee

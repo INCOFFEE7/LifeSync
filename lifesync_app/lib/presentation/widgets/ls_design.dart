@@ -209,7 +209,7 @@ class LsChip extends StatelessWidget {
       ),
       child: Text(label,
           style: TextStyle(
-              fontSize: 10.5, fontWeight: FontWeight.w800, color: fg)),
+              fontSize: 11, fontWeight: FontWeight.w800, color: fg)),
     );
   }
 }
@@ -275,7 +275,7 @@ class LsStatTile extends StatelessWidget {
             unit,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10, color: LsColors.mute(context)),
+            style: TextStyle(fontSize: 11.5, color: LsColors.mute(context)),
           ),
         ],
       ),
