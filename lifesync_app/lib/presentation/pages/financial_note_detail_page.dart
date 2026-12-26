@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/domain/entities/financial_note.dart';
 import 'package:lifesync_app/domain/entities/financial_item.dart';
 import 'package:lifesync_app/presentation/providers/financial_note_providers.dart';
+import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:lifesync_app/presentation/pages/add_edit_financial_note_page.dart';
 import 'package:lifesync_app/presentation/widgets/custom_numeric_keypad.dart';
@@ -222,7 +224,8 @@ class _FinancialNoteDetailPageState
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                          color:
+                              const Color(0xFFEF4444).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                               color: const Color(0xFFEF4444), width: 1.2),
@@ -461,7 +464,8 @@ class _FinancialNoteDetailPageState
                           itemToEdit.type = type;
                           itemToEdit.createdAt = itemTimestamp;
                           itemToEdit.updatedAt = DateTime.now();
-                          final repo = ref.read(financialNoteRepositoryProvider);
+                          final repo =
+                              ref.read(financialNoteRepositoryProvider);
                           await repo.saveItem(itemToEdit);
                           await ref
                               .read(financialNotesNotifierProvider.notifier)
@@ -499,7 +503,7 @@ class _FinancialNoteDetailPageState
           },
         );
       },
-    );
+    ).whenComplete(descController.dispose);
   }
 
   void _showItemHistoryModal(BuildContext context, FinancialItem item) {
@@ -662,8 +666,10 @@ class _FinancialNoteDetailPageState
       title: 'Hapus Catatan?',
       message:
           'Seluruh item transaksi dalam catatan ini akan ikut terhapus. Lanjutkan?',
-      confirmLabel: 'Hapus',
-      cancelLabel: 'Batal',
+      confirmLabel:
+          AppTranslations.get(ref.read(localeProvider).languageCode, 'hapus'),
+      cancelLabel:
+          AppTranslations.get(ref.read(localeProvider).languageCode, 'batal'),
       isDanger: true,
     );
     if (confirm) {

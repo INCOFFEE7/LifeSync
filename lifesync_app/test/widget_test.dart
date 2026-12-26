@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lifesync_app/config/app_variant.dart';
 import 'package:lifesync_app/core/services/database_backup_service.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/data/repositories/isar_bill_repository.dart';
 import 'package:lifesync_app/domain/entities/financial_category.dart';
 import 'package:lifesync_app/domain/entities/financial_record.dart';
+import 'package:lifesync_app/domain/entities/reminder.dart';
+import 'package:lifesync_app/domain/entities/shopping_item.dart';
 import 'package:lifesync_app/presentation/pages/reminders_page.dart';
 import 'package:lifesync_app/presentation/pages/main_page.dart';
 import 'package:lifesync_app/presentation/providers/repository_providers.dart';
@@ -296,12 +299,17 @@ void main() {
           'totalRecords': 2,
         },
         'financialNotes': [
-          {'id': 1, 'title': 'Belanja Mingguan', 'date': '2026-12-07T00:00:00.000'}
+          {
+            'id': 1,
+            'title': 'Belanja Mingguan',
+            'date': '2026-12-07T00:00:00.000'
+          }
         ],
         'appSettings': {
           'customCategories': ['Hobi', 'Donasi'],
         },
-        'billRecurrenceRulesRaw': '{"listrik":{"mode":"auto","startMonth":"2026-12"}}',
+        'billRecurrenceRulesRaw':
+            '{"listrik":{"mode":"auto","startMonth":"2026-12"}}',
       };
 
       final encoded = DatabaseBackupService.encryptSnapshot(fullSnapshot);
@@ -465,6 +473,137 @@ void main() {
       );
       final unitText = tester.widget<Text>(find.text('Bulan ini'));
       expect(unitText.style!.fontSize, equals(11.5));
+    });
+
+    test(
+        'Reminder.compareByPriorityAndTime sorts HIGH -> MEDIUM -> LOW then date',
+        () {
+      final now = DateTime.now();
+      Reminder make(String title, PriorityLevel p, Duration offset) =>
+          Reminder()
+            ..title = title
+            ..priority = p
+            ..category = ReminderCategory.personal
+            ..status = ReminderStatus.pending
+            ..targetDateTime = now.add(offset)
+            ..createdAt = now
+            ..notificationPreferenceMinutes = 15;
+
+      final list = [
+        make('Low soon', PriorityLevel.low, const Duration(hours: 1)),
+        make('High later', PriorityLevel.high, const Duration(hours: 5)),
+        make('Medium', PriorityLevel.medium, const Duration(hours: 2)),
+        make('High soon', PriorityLevel.high, const Duration(hours: 2)),
+      ]..sort(Reminder.compareByPriorityAndTime);
+
+      expect(list.map((r) => r.title).toList(), [
+        'High soon',
+        'High later',
+        'Medium',
+        'Low soon',
+      ]);
+    });
+
+    test(
+        'Reminder.canRevertToPending accurately handles range vs expired 1-day',
+        () {
+      final now = DateTime.now();
+
+      final completedRangePast = Reminder()
+        ..title = 'Multi-day'
+        ..priority = PriorityLevel.high
+        ..category = ReminderCategory.work
+        ..status = ReminderStatus.completed
+        ..targetDateTime = now.subtract(const Duration(days: 5))
+        ..endTime = now.subtract(const Duration(days: 2))
+        ..createdAt = now
+        ..notificationPreferenceMinutes = 15;
+      expect(completedRangePast.isRange, isTrue);
+      expect(completedRangePast.canRevertToPending, isTrue);
+
+      final expiredOneDay = Reminder()
+        ..title = 'Expired 1-day'
+        ..priority = PriorityLevel.low
+        ..category = ReminderCategory.personal
+        ..status = ReminderStatus.completed
+        ..targetDateTime = now.subtract(const Duration(hours: 5))
+        ..endTime = now.subtract(const Duration(hours: 4))
+        ..createdAt = now
+        ..notificationPreferenceMinutes = 15;
+      expect(expiredOneDay.isRange, isFalse);
+      expect(expiredOneDay.canRevertToPending, isFalse);
+
+      final futureOneDayCompleted = Reminder()
+        ..title = 'Future 1-day'
+        ..priority = PriorityLevel.medium
+        ..category = ReminderCategory.personal
+        ..status = ReminderStatus.completed
+        ..targetDateTime = now.add(const Duration(hours: 2))
+        ..endTime = now.add(const Duration(hours: 3))
+        ..createdAt = now
+        ..notificationPreferenceMinutes = 15;
+      expect(futureOneDayCompleted.canRevertToPending, isTrue);
+    });
+
+    test('ShoppingCategoriesNotifier add, duplicate guard, usage count, delete',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final notifier = ShoppingCategoriesNotifier();
+      expect(await notifier.addCategory('Elektronik'), isNull);
+      expect(await notifier.addCategory('elektronik'), isNotNull);
+
+      final item = ShoppingItem()
+        ..name = 'Kabel USB'
+        ..category = 'Elektronik'
+        ..createdAt = DateTime.now()
+        ..updatedAt = DateTime.now();
+      expect(notifier.countUsage('Elektronik', [item]), equals(1));
+      expect(notifier.countUsage('Pakaian', [item]), equals(0));
+
+      expect(await notifier.deleteCategory('Elektronik'), isTrue);
+      expect(notifier.state.contains('Elektronik'), isFalse);
+    });
+
+    test(
+        'DatabaseBackupService snapshot roundtrip preserves shoppingCategories',
+        () {
+      final snapshot = {
+        'meta': {'appName': 'WhatToDo', 'version': 1, 'totalRecords': 0},
+        'shoppingCategories': ['Sembako', 'Elektronik'],
+      };
+      final encrypted = DatabaseBackupService.encryptSnapshot(snapshot);
+      final decrypted = DatabaseBackupService.decryptSnapshot(encrypted);
+      expect(decrypted, isNotNull);
+      expect(decrypted!['shoppingCategories'], ['Sembako', 'Elektronik']);
+    });
+
+    testWidgets('LsHintCard starts collapsed and expands on tap',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: LsHintCard(
+              title: 'Panduan',
+              lines: ['Baris panduan detail'],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Panduan'), findsOneWidget);
+      expect(find.text('Baris panduan detail'), findsNothing);
+      await tester.tap(find.text('Panduan'));
+      await tester.pump();
+      expect(find.text('Baris panduan detail'), findsOneWidget);
+    });
+
+    test('AppTranslations maintains 100% key parity between en and id', () {
+      final enKeys = AppTranslations.debugMap['en']!.keys.toSet();
+      final idKeys = AppTranslations.debugMap['id']!.keys.toSet();
+      expect(enKeys.difference(idKeys), isEmpty,
+          reason: 'Keys present in en but missing in id');
+      expect(idKeys.difference(enKeys), isEmpty,
+          reason: 'Keys present in id but missing in en');
+      expect(enKeys.length, greaterThan(400));
     });
   });
 }

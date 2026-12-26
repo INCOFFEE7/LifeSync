@@ -15,7 +15,7 @@ void callbackDispatcher() {
       if (task == syncTaskName) {
         // We cannot use standard ref in background isolate directly easily without ProviderContainer
         final container = ProviderContainer();
-        
+
         // Initialize DB
         final dbService = container.read(databaseServiceProvider);
         await dbService.init();
@@ -28,13 +28,13 @@ void callbackDispatcher() {
         if (user != null) {
           await syncEngine.performSync();
         }
-        
+
         container.dispose();
       }
-      return Future.value(true);
+      return true;
     } catch (e) {
-      debugPrint("Background sync failed: \$e");
-      return Future.value(false); // return false to retry
+      debugPrint("Background sync failed: $e");
+      return false; // return false to retry
     }
   });
 }
@@ -42,7 +42,7 @@ void callbackDispatcher() {
 class BackgroundSyncService {
   static Future<void> init() async {
     if (kIsWeb) return;
-    
+
     await Workmanager().initialize(
       callbackDispatcher,
       isInDebugMode: false,
@@ -51,7 +51,7 @@ class BackgroundSyncService {
 
   static void registerAutoSync() {
     if (kIsWeb) return;
-    
+
     Workmanager().registerPeriodicTask(
       "1",
       syncTaskName,

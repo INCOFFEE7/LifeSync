@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lifesync_app/core/providers/core_providers.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/domain/entities/shopping_item.dart';
+import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/providers/shopping_providers.dart';
 import 'package:lifesync_app/presentation/widgets/calculator_input_dialog.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
@@ -225,16 +227,17 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(localeProvider).languageCode;
     final currencyFmt = NumberFormat('#,###', 'id_ID');
     final savedCategories = ref.watch(shoppingCategoriesProvider);
     final categories = savedCategories.contains(_selectedCategory)
         ? savedCategories
         : [_selectedCategory, ...savedCategories];
     final titleText = _isReadOnly
-        ? 'Detail Item Belanja (Sudah Dibeli)'
+        ? AppTranslations.get(lang, 'detail_item_belanja')
         : (widget.existingItem == null
-            ? 'Tambah Item Belanja'
-            : 'Edit Item Belanja');
+            ? AppTranslations.get(lang, 'tambah_item_belanja')
+            : AppTranslations.get(lang, 'edit_item_belanja'));
 
     return Scaffold(
       backgroundColor: LsColors.paper(context),
@@ -293,7 +296,7 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                       IconButton(
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () => Navigator.pop(context),
-                        tooltip: 'Tutup',
+                        tooltip: AppTranslations.get(lang, 'tutup'),
                       ),
                     ],
                   ),
@@ -338,12 +341,16 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                     ],
 
                     // ── 1. Informasi Barang & Kategori ──
-                    _section(context, 'Informasi Barang',
-                        Icons.shopping_basket_rounded, LsColors.brand, [
+                    _section(
+                        context,
+                        AppTranslations.get(lang, 'informasi_barang'),
+                        Icons.shopping_basket_rounded,
+                        LsColors.brand, [
                       TextFormField(
                         controller: _nameController,
                         enabled: !_isReadOnly,
-                        decoration: _deco(context, 'Nama Barang *',
+                        decoration: _deco(context,
+                            '${AppTranslations.get(lang, 'nama_barang')} *',
                             hint: 'Misal: Beras 5kg, Minyak Goreng, Sabun'),
                         style: TextStyle(
                             fontWeight: FontWeight.w700,
@@ -367,7 +374,8 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                                       final picked =
                                           await showLsOptionsSheet<String>(
                                         context: context,
-                                        title: 'Kategori Kebutuhan',
+                                        title: AppTranslations.get(
+                                            lang, 'kategori_kebutuhan'),
                                         subtitle:
                                             'Pilih kategori barang belanjaan',
                                         headerIcon: Icons.category_outlined,
@@ -390,8 +398,10 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                                       }
                                     },
                               child: InputDecorator(
-                                decoration:
-                                    _deco(context, 'Kategori Kebutuhan'),
+                                decoration: _deco(
+                                    context,
+                                    AppTranslations.get(
+                                        lang, 'kategori_kebutuhan')),
                                 child: Row(
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
@@ -440,7 +450,8 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                                   setState(() => _selectedCategory = added);
                                 }
                               },
-                              tooltip: 'Kelola Kategori',
+                              tooltip:
+                                  AppTranslations.get(lang, 'kelola_kategori'),
                               style: IconButton.styleFrom(
                                 minimumSize: const Size(48, 48),
                                 side: BorderSide(color: LsColors.line(context)),
@@ -461,7 +472,10 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                     const SizedBox(height: 10),
 
                     // ── 2. Harga Estimasi & Realisasi ──
-                    _section(context, 'Harga', Icons.attach_money_rounded,
+                    _section(
+                        context,
+                        AppTranslations.get(lang, 'harga_section'),
+                        Icons.attach_money_rounded,
                         LsColors.income, [
                       Row(
                         children: [
@@ -488,7 +502,7 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                                     },
                               decoration: _deco(
                                 context,
-                                'Harga Estimasi (Rp)',
+                                '${AppTranslations.get(lang, 'harga_estimasi')} (Rp)',
                                 prefixText: 'Rp ',
                                 suffixIcon: Icon(Icons.calculate,
                                     color: _isReadOnly
@@ -528,7 +542,7 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                                     },
                               decoration: _deco(
                                 context,
-                                'Harga Realisasi (Rp)',
+                                '${AppTranslations.get(lang, 'harga_realisasi')} (Rp)',
                                 prefixText: 'Rp ',
                                 suffixIcon: Icon(Icons.calculate,
                                     color: _isReadOnly
@@ -549,15 +563,19 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                     const SizedBox(height: 10),
 
                     // ── 3. Pembelian & Toko ──
-                    _section(context, 'Pembelian & Toko',
-                        Icons.storefront_rounded, LsColors.violet, [
+                    _section(
+                        context,
+                        AppTranslations.get(lang, 'pembelian_toko'),
+                        Icons.storefront_rounded,
+                        LsColors.violet, [
                       Row(
                         children: [
                           Expanded(
                             child: TextFormField(
                               controller: _locationController,
                               enabled: !_isReadOnly,
-                              decoration: _deco(context, 'Tempat / Toko',
+                              decoration: _deco(context,
+                                  AppTranslations.get(lang, 'tempat_toko'),
                                   hint: 'e.g. Supermarket, Pasar'),
                               style: TextStyle(
                                   fontSize: 13.5, color: LsColors.ink(context)),
@@ -568,7 +586,8 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                             child: TextFormField(
                               controller: _purchasedByController,
                               enabled: !_isReadOnly,
-                              decoration: _deco(context, 'Dibeli Oleh',
+                              decoration: _deco(context,
+                                  AppTranslations.get(lang, 'dibeli_oleh'),
                                   hint: 'e.g. Ibu, Ayah'),
                               style: TextStyle(
                                   fontSize: 13.5, color: LsColors.ink(context)),
@@ -580,13 +599,17 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                     const SizedBox(height: 10),
 
                     // ── 4. Catatan ──
-                    _section(context, 'Catatan Tambahan', Icons.notes_rounded,
+                    _section(
+                        context,
+                        AppTranslations.get(lang, 'catatan_tambahan'),
+                        Icons.notes_rounded,
                         LsColors.mute(context), [
                       TextFormField(
                         controller: _notesController,
                         enabled: !_isReadOnly,
                         maxLines: 2,
-                        decoration: _deco(context, 'Catatan (Opsional)',
+                        decoration: _deco(context,
+                            AppTranslations.get(lang, 'catatan_opsional'),
                             hint: 'e.g. Beli merk Sania jika ada'),
                         style: TextStyle(
                             fontSize: 13.5, color: LsColors.ink(context)),
@@ -604,8 +627,8 @@ class _CreateShoppingPageState extends ConsumerState<CreateShoppingPage> {
                               borderRadius: BorderRadius.circular(14)),
                         ),
                         icon: const Icon(Icons.save_rounded, size: 18),
-                        label: const Text('Simpan Barang',
-                            style: TextStyle(
+                        label: Text(AppTranslations.get(lang, 'simpan_barang'),
+                            style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 15)),
                       ),
                   ],

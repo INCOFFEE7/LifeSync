@@ -743,7 +743,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                         ),
                       ),
                       const SizedBox(height: 10),
-                    ] else ...[
+                    ] else if (r.canRevertToPending) ...[
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -862,6 +862,9 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
       DateTime selectedPaymentDate = DateTime.now();
       final notesController = TextEditingController();
       final currencyFmt = NumberFormat('#,###', 'id_ID');
+      final realizationController = TextEditingController(
+        text: currencyFmt.format(enteredRealization.toInt()),
+      );
 
       final confirm = await showModalBottomSheet<bool>(
         context: context,
@@ -958,9 +961,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                       const SizedBox(height: 14),
                       TextFormField(
                         readOnly: true,
-                        controller: TextEditingController(
-                          text: currencyFmt.format(enteredRealization.toInt()),
-                        ),
+                        controller: realizationController,
                         onTap: () async {
                           final val = await showCalculatorInputDialog(
                             context: ctx,
@@ -971,6 +972,8 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
                           if (val != null && val >= 0) {
                             setDialogState(() {
                               enteredRealization = val;
+                              realizationController.text = currencyFmt
+                                  .format(enteredRealization.toInt());
                             });
                           }
                         },
@@ -1209,6 +1212,8 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
           );
         }
       }
+      notesController.dispose();
+      realizationController.dispose();
     } else {
       final lang = ref.watch(localeProvider).languageCode;
       final confirm = await showLsConfirmDialog(
@@ -1983,11 +1988,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
     }
 
     final ongoing = items.where((r) => r.realtimeStatus != 'Selesai').toList()
-      ..sort((a, b) {
-        final prioDiff = b.priority.index.compareTo(a.priority.index);
-        if (prioDiff != 0) return prioDiff;
-        return a.targetDateTime.compareTo(b.targetDateTime);
-      });
+      ..sort(Reminder.compareByPriorityAndTime);
     final completed = items.where((r) => r.realtimeStatus == 'Selesai').toList()
       ..sort((a, b) {
         final at = a.completedAt ?? a.targetDateTime;
@@ -3280,7 +3281,7 @@ class _RemindersPageState extends ConsumerState<RemindersPage>
               final active = reminders
                   .where((r) => !r.deleted && r.realtimeStatus != 'Selesai')
                   .toList()
-                ..sort((a, b) => a.targetDateTime.compareTo(b.targetDateTime));
+                ..sort(Reminder.compareByPriorityAndTime);
               final top10 = active.take(10).toList();
 
               return Column(

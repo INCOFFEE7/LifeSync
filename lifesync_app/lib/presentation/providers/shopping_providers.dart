@@ -14,7 +14,7 @@ const List<String> kDefaultShoppingCategories = [
   'Lainnya',
 ];
 
-const String _kShoppingCategoriesPrefsKey = 'shopping_categories_v1';
+const String kShoppingCategoriesPrefsKey = 'shopping_categories_v1';
 
 final shoppingItemsProvider = StreamProvider<List<ShoppingItem>>((ref) {
   final dbService = ref.watch(databaseServiceProvider);
@@ -35,7 +35,7 @@ class ShoppingCategoriesNotifier extends StateNotifier<List<String>> {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(_kShoppingCategoriesPrefsKey);
+      final saved = prefs.getStringList(kShoppingCategoriesPrefsKey);
       if (saved != null && saved.isNotEmpty) {
         state = saved;
       }
@@ -48,7 +48,7 @@ class ShoppingCategoriesNotifier extends StateNotifier<List<String>> {
     state = next;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_kShoppingCategoriesPrefsKey, next);
+      await prefs.setStringList(kShoppingCategoriesPrefsKey, next);
     } catch (_) {
       // Keep in-memory state if persistence fails.
     }

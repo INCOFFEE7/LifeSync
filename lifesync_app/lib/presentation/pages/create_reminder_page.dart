@@ -4,8 +4,10 @@ import 'package:intl/intl.dart';
 import 'package:lifesync_app/domain/entities/reminder.dart';
 import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:lifesync_app/core/providers/core_providers.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/domain/entities/app_settings.dart';
 import 'package:lifesync_app/presentation/providers/dashboard_provider.dart';
+import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/providers/settings_provider.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 import 'package:lifesync_app/presentation/widgets/ls_date_time_picker_sheet.dart';
@@ -434,7 +436,9 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
                           borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: () => Navigator.pop(ctx),
-                    child: Text('Batal',
+                    child: Text(
+                        AppTranslations.get(
+                            ref.read(localeProvider).languageCode, 'batal'),
                         style: TextStyle(
                             color: LsColors.ink(ctx),
                             fontWeight: FontWeight.w700)),
@@ -455,8 +459,10 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
                       final val = textController.text.trim();
                       if (val.isNotEmpty) Navigator.pop(ctx, val);
                     },
-                    child: const Text('Simpan',
-                        style: TextStyle(
+                    child: Text(
+                        AppTranslations.get(
+                            ref.read(localeProvider).languageCode, 'simpan'),
+                        style: const TextStyle(
                             fontWeight: FontWeight.w800, color: Colors.white)),
                   ),
                 ),
@@ -466,6 +472,7 @@ class _CreateReminderPageState extends ConsumerState<CreateReminderPage> {
         ],
       ),
     );
+    textController.dispose();
 
     if (newName != null && newName.isNotEmpty && newName != currentCategory) {
       final db = ref.read(databaseServiceProvider).db;

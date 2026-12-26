@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class AppTranslations {
   static final Map<String, Map<String, String>> _translations = {
     'en': {
@@ -442,6 +444,11 @@ class AppTranslations {
       'notif_agenda_channel': 'Agenda Reminder',
       'notif_bill_channel': 'Bill Reminder',
       'notif_default_body': 'Your scheduled reminder has arrived.',
+      'informasi_barang': 'Item Information',
+      'pembelian_toko': 'Purchase & Store',
+      'tempat_toko': 'Store / Location',
+      'kelola_kategori': 'Manage Categories',
+      'harga_section': 'Price',
     },
     'id': {
       'ringkasan_hari_ini': 'Ringkasan Hari Ini',
@@ -891,8 +898,16 @@ class AppTranslations {
       'notif_agenda_channel': 'Pengingat Agenda',
       'notif_bill_channel': 'Pengingat Tagihan',
       'notif_default_body': 'Pengingat agenda Anda telah tiba.',
+      'informasi_barang': 'Informasi Barang',
+      'pembelian_toko': 'Pembelian & Toko',
+      'tempat_toko': 'Tempat / Toko',
+      'kelola_kategori': 'Kelola Kategori',
+      'harga_section': 'Harga',
     },
   };
+
+  @visibleForTesting
+  static Map<String, Map<String, String>> get debugMap => _translations;
 
   static String get(String locale, String key) {
     if (!_translations.containsKey(locale)) {

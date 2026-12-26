@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 import 'package:lifesync_app/domain/entities/income_target.dart';
 import 'package:lifesync_app/presentation/providers/repository_providers.dart';
 import 'package:lifesync_app/core/providers/core_providers.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/domain/entities/app_settings.dart';
+import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/widgets/calculator_input_dialog.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 import 'package:lifesync_app/presentation/widgets/ls_date_time_picker_sheet.dart';
@@ -132,8 +134,10 @@ class _CreateTargetPageState extends ConsumerState<CreateTargetPage> {
             : 'Perbarui Target Nabung?',
         message:
             'Apakah detail dan nominal target yang dimasukkan sudah benar?',
-        confirmLabel: 'Ya, Simpan',
-        cancelLabel: 'Batal',
+        confirmLabel: AppTranslations.get(
+            ref.read(localeProvider).languageCode, 'simpan'),
+        cancelLabel:
+            AppTranslations.get(ref.read(localeProvider).languageCode, 'batal'),
       );
       if (!confirm || !mounted) return;
 

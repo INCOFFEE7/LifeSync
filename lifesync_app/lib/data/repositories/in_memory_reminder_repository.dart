@@ -31,7 +31,8 @@ class InMemoryReminderRepository implements ReminderRepository {
 
   @override
   Future<int> saveReminder(Reminder reminder) async {
-    if (reminder.id == null || reminder.id == -1 || reminder.id == 0) { // Handling autoIncrement equivalent
+    if (reminder.id == -1 || reminder.id == 0) {
+      // Handling autoIncrement equivalent
       reminder.id = _nextId++;
       _reminders.add(reminder);
     } else {
@@ -43,7 +44,7 @@ class InMemoryReminderRepository implements ReminderRepository {
       }
     }
     _emit();
-    return reminder.id!;
+    return reminder.id;
   }
 
   @override

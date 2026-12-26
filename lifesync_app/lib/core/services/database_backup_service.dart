@@ -41,6 +41,7 @@ class DatabaseBackupService {
     final prefs = await SharedPreferences.getInstance();
     final billRecurrenceRulesRaw =
         prefs.getString(IsarBillRepository.recurrencePrefsKey);
+    final shoppingCategories = prefs.getStringList(kShoppingCategoriesPrefsKey);
 
     return {
       'meta': {
@@ -165,6 +166,8 @@ class DatabaseBackupService {
       },
       if (billRecurrenceRulesRaw != null && billRecurrenceRulesRaw.isNotEmpty)
         'billRecurrenceRulesRaw': billRecurrenceRulesRaw,
+      if (shoppingCategories != null && shoppingCategories.isNotEmpty)
+        'shoppingCategories': shoppingCategories,
     };
   }
 
@@ -446,17 +449,30 @@ class DatabaseBackupService {
                 ?.map((e) => e.toString())
                 .toList() ??
             <String>[];
-        final settings = (await db.appSettings.get(1)) ?? (AppSettings()..id = 1);
+        final settings =
+            (await db.appSettings.get(1)) ?? (AppSettings()..id = 1);
         settings.customCategories = cats;
         await db.appSettings.put(settings);
       }
     });
 
-    // Pulihkan aturan tagihan bulanan berulang jika tersedia
+    // Pulihkan aturan tagihan bulanan berulang & kategori belanja jika tersedia
     final rulesRaw = snapshot['billRecurrenceRulesRaw'] as String?;
-    if (rulesRaw != null && rulesRaw.isNotEmpty) {
+    final restoredCategories =
+        (snapshot['shoppingCategories'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
+            .toList();
+    if ((rulesRaw != null && rulesRaw.isNotEmpty) ||
+        (restoredCategories != null && restoredCategories.isNotEmpty)) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(IsarBillRepository.recurrencePrefsKey, rulesRaw);
+      if (rulesRaw != null && rulesRaw.isNotEmpty) {
+        await prefs.setString(IsarBillRepository.recurrencePrefsKey, rulesRaw);
+      }
+      if (restoredCategories != null && restoredCategories.isNotEmpty) {
+        await prefs.setStringList(
+            kShoppingCategoriesPrefsKey, restoredCategories);
+      }
     }
 
     return restoredCount;

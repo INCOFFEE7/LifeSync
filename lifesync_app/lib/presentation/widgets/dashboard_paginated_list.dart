@@ -22,7 +22,8 @@ class DashboardPaginatedList<T> extends StatefulWidget {
   });
 
   @override
-  State<DashboardPaginatedList<T>> createState() => _DashboardPaginatedListState<T>();
+  State<DashboardPaginatedList<T>> createState() =>
+      _DashboardPaginatedListState<T>();
 }
 
 class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
@@ -47,7 +48,9 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
     } else {
       final startIndex = _page * _limit;
       final endIndex = (startIndex + _limit).clamp(0, widget.items.length);
-      displayItems = startIndex < widget.items.length ? widget.items.sublist(startIndex, endIndex) : [];
+      displayItems = startIndex < widget.items.length
+          ? widget.items.sublist(startIndex, endIndex)
+          : [];
     }
 
     return Column(
@@ -71,7 +74,10 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
           children: [
             Icon(Icons.drag_indicator, size: 12, color: LsColors.mute(context)),
             const SizedBox(width: 4),
-            Expanded(child: Text(widget.hintText, style: TextStyle(fontSize: 11, color: LsColors.mute(context)))),
+            Expanded(
+                child: Text(widget.hintText,
+                    style: TextStyle(
+                        fontSize: 11, color: LsColors.mute(context)))),
           ],
         ),
         const SizedBox(height: 12),
@@ -85,7 +91,8 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
               border: Border.all(color: LsColors.line(context)),
             ),
             child: Center(
-              child: Text(widget.emptyMessage, style: TextStyle(color: LsColors.mute(context))),
+              child: Text(widget.emptyMessage,
+                  style: TextStyle(color: LsColors.mute(context))),
             ),
           )
         else
@@ -93,10 +100,11 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: displayItems.length,
-            onReorder: (oldIndex, newIndex) {
-              if (newIndex > oldIndex) newIndex -= 1;
-              int actualOld = _limit == -1 ? oldIndex : (_page * _limit) + oldIndex;
-              int actualNew = _limit == -1 ? newIndex : (_page * _limit) + newIndex;
+            onReorderItem: (oldIndex, newIndex) {
+              int actualOld =
+                  _limit == -1 ? oldIndex : (_page * _limit) + oldIndex;
+              int actualNew =
+                  _limit == -1 ? newIndex : (_page * _limit) + newIndex;
               widget.onReorder(actualOld, actualNew);
             },
             itemBuilder: (context, index) {
@@ -112,17 +120,22 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate((widget.items.length / _limit).ceil(), (index) {
+            children:
+                List.generate((widget.items.length / _limit).ceil(), (index) {
               final isActive = index == _page;
               return GestureDetector(
                 onTap: () => setState(() => _page = index),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isActive ? LsColors.brand : LsColors.surface(context),
+                    color:
+                        isActive ? LsColors.brand : LsColors.surface(context),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: isActive ? LsColors.brand : LsColors.line(context)),
+                    border: Border.all(
+                        color:
+                            isActive ? LsColors.brand : LsColors.line(context)),
                   ),
                   child: Text(
                     '${index + 1}',
@@ -154,9 +167,12 @@ class _DashboardPaginatedListState<T> extends State<DashboardPaginatedList<T>> {
         margin: const EdgeInsets.only(left: 6),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: isActive ? LsColors.brand.withValues(alpha: 0.12) : Colors.transparent,
+          color: isActive
+              ? LsColors.brand.withValues(alpha: 0.12)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: isActive ? LsColors.brand : LsColors.line(context)),
+          border: Border.all(
+              color: isActive ? LsColors.brand : LsColors.line(context)),
         ),
         child: Text(
           label,

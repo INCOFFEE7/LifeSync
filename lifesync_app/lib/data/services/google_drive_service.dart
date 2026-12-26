@@ -3,7 +3,6 @@ import 'package:googleapis/sheets/v4.dart' as sheets;
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:lifesync_app/main.dart';
 import 'package:lifesync_app/config/app_variant.dart';
 
 final googleDriveServiceProvider = Provider((ref) => GoogleDriveService());

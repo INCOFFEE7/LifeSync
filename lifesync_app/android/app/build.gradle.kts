@@ -26,7 +26,7 @@ android {
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = "2026.12.09.01.02"
+        versionName = flutter.versionName
     }
 
     buildTypes {

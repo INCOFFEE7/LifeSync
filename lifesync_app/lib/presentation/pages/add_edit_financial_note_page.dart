@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lifesync_app/core/utils/translations.dart';
 import 'package:lifesync_app/domain/entities/financial_note.dart';
 import 'package:lifesync_app/domain/entities/financial_item.dart';
 import 'package:lifesync_app/presentation/providers/financial_note_providers.dart';
+import 'package:lifesync_app/presentation/providers/localization_provider.dart';
 import 'package:lifesync_app/presentation/widgets/custom_numeric_keypad.dart';
 import 'package:lifesync_app/presentation/widgets/ls_design.dart';
 import 'package:lifesync_app/presentation/widgets/ls_date_time_picker_sheet.dart';
@@ -757,11 +759,12 @@ class _AddEditFinancialNotePageState
     FocusScope.of(context).unfocus();
     FocusManager.instance.primaryFocus?.unfocus();
 
+    final lang = ref.read(localeProvider).languageCode;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       showLsToast(
         context,
-        'Judul Catatan tidak boleh kosong',
+        AppTranslations.get(lang, 'judul_catatan_kosong'),
         type: LsToastType.warning,
       );
       return;
@@ -769,11 +772,12 @@ class _AddEditFinancialNotePageState
 
     final confirm = await showLsConfirmDialog(
       context: context,
-      title:
-          widget.existingNote == null ? 'Simpan Catatan?' : 'Perbarui Catatan?',
+      title: widget.existingNote == null
+          ? AppTranslations.get(lang, 'simpan_catatan')
+          : AppTranslations.get(lang, 'perbarui_catatan'),
       message: 'Pastikan seluruh transaksi dalam catatan ini sudah sesuai.',
-      confirmLabel: 'Ya, Simpan',
-      cancelLabel: 'Batal',
+      confirmLabel: AppTranslations.get(lang, 'simpan'),
+      cancelLabel: AppTranslations.get(lang, 'batal'),
     );
     if (!confirm || !mounted) return;
 
@@ -802,7 +806,11 @@ class _AddEditFinancialNotePageState
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        showLsToast(context, 'Gagal menyimpan: $e', type: LsToastType.error);
+        showLsToast(
+          context,
+          '${AppTranslations.get(lang, 'gagal_menyimpan')} $e',
+          type: LsToastType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -825,8 +833,10 @@ class _AddEditFinancialNotePageState
     return Scaffold(
       backgroundColor: LsColors.paper(context),
       appBar: AppBar(
-        title: const Text('Catatan Keuangan',
-            style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(
+            AppTranslations.get(
+                ref.watch(localeProvider).languageCode, 'keuangan'),
+            style: const TextStyle(fontWeight: FontWeight.w800)),
         backgroundColor: LsColors.surface(context),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
